@@ -18,7 +18,6 @@ import { toast } from "../../tabin/components/toast";
 import {
     convertProductTypesForPrint,
     filterPrintProducts,
-    isItemAvailable,
     isItemSoldOut,
     isModifierQuantityAvailable,
     isProductQuantityAvailable,
@@ -131,11 +130,9 @@ export default () => {
             }
 
             const isProductSoldOut = isItemSoldOut(menuProduct.soldOut, menuProduct.soldOutDate);
-            const isProductAvailable = isItemAvailable(menuProduct.availability);
-            const isProductCategoryAvailable = !menuProductCategory || isItemAvailable(menuProductCategory.availability);
             const isProductQtyAvailable = isProductQuantityAvailable(product, cartProductQuantitiesById);
 
-            const isProductValid = !isProductSoldOut && isProductAvailable && isProductCategoryAvailable && isProductQtyAvailable;
+            const isProductValid = !isProductSoldOut && isProductQtyAvailable;
 
             if (!isProductValid) {
                 invalidItemsFound++;
