@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useCart } from "../../context/cart-context";
 import { useRestaurant } from "../../context/restaurant-context";
+import { useRegister } from "../../context/register-context";
 import { useApolloClient } from "@apollo/client";
 import { useGetPromotionByIdLazyQuery } from "../../hooks/useGetPromotionByIdLazyQuery";
 import { CheckIfPromotionValidResponse, EOrderType } from "../../model/model";
@@ -21,6 +22,7 @@ type IFavouritePromotion = Pick<IGET_RESTAURANT_PROMOTION, "id" | "name" | "code
 
 export const PromotionCodeModal = (props: IPromotionCodeModalProps) => {
     const { restaurant } = useRestaurant();
+    const { register } = useRegister();
     const { promotion: appliedPromotion, setUserAppliedPromotion, setUserAppliedLoyaltyId, orderType, total, customerInformation, customerLoyaltyPoints } = useCart();
 
     const [promotionCode, setPromotionCode] = useState("");
@@ -120,7 +122,7 @@ export const PromotionCodeModal = (props: IPromotionCodeModalProps) => {
             } else if (status === CheckIfPromotionValidResponse.EXPIRED) {
                 setError("This code is expired. Please try another code");
             } else if (status === CheckIfPromotionValidResponse.INVALID_PLATFORM) {
-                const platform = process.env.REACT_APP_PLATFORM;
+                const platform = register?.type;
 
                 if (platform) {
                     setError(`This code is not valid for ${platform.toLowerCase()}. Please try another code`);

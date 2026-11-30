@@ -329,7 +329,7 @@ const CartProvider = (props: { children: React.ReactNode }) => {
             restaurant.promotions.items.forEach((promotion) => {
                 if (!promotion.autoApply) return;
 
-                const status = checkIfPromotionValid(promotion);
+                const status = checkIfPromotionValid(promotion, register?.type);
 
                 if (status !== CheckIfPromotionValidResponse.VALID) return;
 
@@ -337,7 +337,7 @@ const CartProvider = (props: { children: React.ReactNode }) => {
             });
 
         _setAvailablePromotions(availPromotions);
-    }, [restaurant, userAppliedPromotionCode]);
+    }, [restaurant, userAppliedPromotionCode, register?.type]);
 
     useEffect(() => {
         if (!products) return;
@@ -400,7 +400,7 @@ const CartProvider = (props: { children: React.ReactNode }) => {
     const setUserAppliedPromotion = (promotion: IGET_RESTAURANT_PROMOTION): CheckIfPromotionValidResponse => {
         if (!products) return CheckIfPromotionValidResponse.UNAVAILABLE;
 
-        const status = checkIfPromotionValid(promotion);
+        const status = checkIfPromotionValid(promotion, register?.type);
 
         if (status !== CheckIfPromotionValidResponse.VALID) return status;
 

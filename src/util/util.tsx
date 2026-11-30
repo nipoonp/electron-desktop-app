@@ -415,10 +415,8 @@ export const toDataURL = (url, callback) => {
     xhr.send();
 };
 
-export const checkIfPromotionValid = (promotion: IGET_RESTAURANT_PROMOTION): CheckIfPromotionValidResponse => {
-    const platform = process.env.REACT_APP_PLATFORM;
-
-    if (!platform || !promotion.availablePlatforms?.includes(ERegisterType[platform])) return CheckIfPromotionValidResponse.INVALID_PLATFORM;
+export const checkIfPromotionValid = (promotion: IGET_RESTAURANT_PROMOTION, registerType: ERegisterType | undefined): CheckIfPromotionValidResponse => {
+    if (!registerType || !promotion.availablePlatforms?.includes(registerType)) return CheckIfPromotionValidResponse.INVALID_PLATFORM;
 
     const now = new Date();
 
