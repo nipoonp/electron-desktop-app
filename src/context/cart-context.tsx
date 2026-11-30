@@ -239,7 +239,7 @@ const CartProvider = (props: { children: React.ReactNode }) => {
             restaurant.promotions.items.forEach((promotion) => {
                 if (!promotion.autoApply) return;
 
-                const status = checkIfPromotionValid(promotion);
+                const status = checkIfPromotionValid(promotion, register?.type);
 
                 if (status !== CheckIfPromotionValidResponse.VALID) return;
 
@@ -247,13 +247,13 @@ const CartProvider = (props: { children: React.ReactNode }) => {
             });
 
         _setAvailablePromotions(availPromotions);
-    }, [restaurant, userAppliedPromotionCode]);
+    }, [restaurant, userAppliedPromotionCode, register?.type]);
 
     useEffect(() => {
         if (!products) return;
 
         processPromotions(products, total);
-    }, [userAppliedPromotionCode]);
+    }, [availablePromotions]);
 
     //This function should be a useEffect hook. But cannot make this because it cause infinite state change loop issue
     const processPromotions = (products: ICartProduct[], newTotal: number, newOrderType?: EOrderType) => {
@@ -309,8 +309,7 @@ const CartProvider = (props: { children: React.ReactNode }) => {
         const promotionStatus: { promotion: IGET_RESTAURANT_PROMOTION; status: CheckIfPromotionValidResponse }[] = [];
 
         promotions.forEach((promotion) => {
-            const status =
-                promotion.startDate == null || promotion.endDate == null ? CheckIfPromotionValidResponse.VALID : checkIfPromotionValid(promotion);
+            const status = checkIfPromotionValid(promotion, register?.type);
 
             if (status !== CheckIfPromotionValidResponse.VALID) {
                 promotionStatus.push({ promotion: promotion, status: status });

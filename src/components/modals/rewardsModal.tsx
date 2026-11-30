@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useCart } from "../../context/cart-context";
 import { useRestaurant } from "../../context/restaurant-context";
+import { useRegister } from "../../context/register-context";
 import { useGetPromotionLazyQuery } from "../../hooks/useGetPromotionLazyQuery";
 import { useGetPromotionByIdLazyQuery } from "../../hooks/useGetPromotionByIdLazyQuery";
 import { CheckIfPromotionValidResponse, EOrderType } from "../../model/model";
@@ -17,6 +18,7 @@ interface IRewardsModalProps {
 
 export const RewardsModal = (props: IRewardsModalProps) => {
     const { restaurant } = useRestaurant();
+    const { register } = useRegister();
     const { setUserAppliedPromotions, setUserAppliedLoyaltyId, orderType, total, customerLoyaltyPoints } = useCart();
 
     const [error, setError] = useState("");
@@ -72,12 +74,12 @@ export const RewardsModal = (props: IRewardsModalProps) => {
 
                 const status = setUserAppliedPromotions([appliedPromotion]);
 
-                if (status == CheckIfPromotionValidResponse.UNAVAILABLE) {
+                if (status === CheckIfPromotionValidResponse.UNAVAILABLE) {
                     setError("This code is currently unavailable. Please try again later");
-                } else if (status == CheckIfPromotionValidResponse.EXPIRED) {
+                } else if (status === CheckIfPromotionValidResponse.EXPIRED) {
                     setError("This code is expired. Please try another code");
-                } else if (status == CheckIfPromotionValidResponse.INVALID_PLATFORM) {
-                    const platform = process.env.REACT_APP_PLATFORM;
+                } else if (status === CheckIfPromotionValidResponse.INVALID_PLATFORM) {
+                    const platform = register?.type;
 
                     if (platform) {
                         setError(`This code is not valid for ${platform.toLowerCase()}. Please try another code`);
