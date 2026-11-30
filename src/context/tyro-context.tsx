@@ -25,6 +25,13 @@ const posProductInfo = {
     posProductName: "Kiosk",
     posProductVersion: config.version,
 };
+
+// Modern Electron sends file:// postMessage origins as "null". Tyro must accept
+// this opaque origin; its channel still verifies the source window and Tyro origin.
+if (window.location.protocol === "file:") {
+    (window as unknown as { SHARED_INTERFACE: { getOriginOfPos: () => string } }).SHARED_INTERFACE.getOriginOfPos = () => "*";
+}
+
 //@ts-ignore
 const iclient = new window.TYRO.IClient(apiKey, posProductInfo);
 
@@ -37,7 +44,7 @@ type ContextProps = {
         merchantId: number,
         terminalId: number,
         customerMessageCallback: (message: string) => void,
-        customerQuestionCallback: (question: ITyroEftposQuestion) => void
+        customerQuestionCallback: (question: ITyroEftposQuestion) => void,
     ) => Promise<IEftposTransactionOutcome>;
     cancelTransaction: () => void;
 };
@@ -53,7 +60,7 @@ const TyroContext = createContext<ContextProps>({
         merchantId: number,
         terminalId: number,
         customerMessageCallback: (message: string) => void,
-        customerQuestionCallback: (question: ITyroEftposQuestion) => void
+        customerQuestionCallback: (question: ITyroEftposQuestion) => void,
     ) => {
         return new Promise(() => {
             console.log("");
@@ -157,7 +164,7 @@ const TyroProvider = (props: { children: React.ReactNode }) => {
         merchantId: number,
         terminalId: number,
         customerMessageCallback: (message: string) => void,
-        customerQuestionCallback: (question: ITyroEftposQuestion) => void
+        customerQuestionCallback: (question: ITyroEftposQuestion) => void,
     ): Promise<IEftposTransactionOutcome> => {
         resetVariables();
 
@@ -268,9 +275,7 @@ const TyroProvider = (props: { children: React.ReactNode }) => {
                                     message: "Transaction Approved!",
                                     eftposReceipt: response.customerReceipt || "",
                                     eftposCardType: getCardType(response.cardType),
-                                    eftposSurcharge: response.surchargeAmount
-                                        ? convertDollarsToCentsReturnInt(parseFloat(response.surchargeAmount))
-                                        : 0,
+                                    eftposSurcharge: response.surchargeAmount ? convertDollarsToCentsReturnInt(parseFloat(response.surchargeAmount)) : 0,
                                     eftposTip: response.tipAmount ? parseInt(response.tipAmount) : 0,
                                 };
                                 break;
@@ -281,9 +286,7 @@ const TyroProvider = (props: { children: React.ReactNode }) => {
                                     message: "Transaction Cancelled!",
                                     eftposReceipt: response.customerReceipt || "",
                                     eftposCardType: getCardType(response.cardType),
-                                    eftposSurcharge: response.surchargeAmount
-                                        ? convertDollarsToCentsReturnInt(parseFloat(response.surchargeAmount))
-                                        : 0,
+                                    eftposSurcharge: response.surchargeAmount ? convertDollarsToCentsReturnInt(parseFloat(response.surchargeAmount)) : 0,
                                     eftposTip: response.tipAmount ? parseInt(response.tipAmount) : 0,
                                 };
                                 break;
@@ -302,9 +305,7 @@ const TyroProvider = (props: { children: React.ReactNode }) => {
                                     message: message,
                                     eftposReceipt: response.customerReceipt || "",
                                     eftposCardType: getCardType(response.cardType),
-                                    eftposSurcharge: response.surchargeAmount
-                                        ? convertDollarsToCentsReturnInt(parseFloat(response.surchargeAmount))
-                                        : 0,
+                                    eftposSurcharge: response.surchargeAmount ? convertDollarsToCentsReturnInt(parseFloat(response.surchargeAmount)) : 0,
                                     eftposTip: response.tipAmount ? parseInt(response.tipAmount) : 0,
                                 };
 
@@ -316,9 +317,7 @@ const TyroProvider = (props: { children: React.ReactNode }) => {
                                     message: "Transaction Declined! Please try again.",
                                     eftposReceipt: response.customerReceipt || "",
                                     eftposCardType: getCardType(response.cardType),
-                                    eftposSurcharge: response.surchargeAmount
-                                        ? convertDollarsToCentsReturnInt(parseFloat(response.surchargeAmount))
-                                        : 0,
+                                    eftposSurcharge: response.surchargeAmount ? convertDollarsToCentsReturnInt(parseFloat(response.surchargeAmount)) : 0,
                                     eftposTip: response.tipAmount ? parseInt(response.tipAmount) : 0,
                                 };
                                 break;
@@ -330,9 +329,7 @@ const TyroProvider = (props: { children: React.ReactNode }) => {
                                     message: "System Error.",
                                     eftposReceipt: response.customerReceipt || "",
                                     eftposCardType: getCardType(response.cardType),
-                                    eftposSurcharge: response.surchargeAmount
-                                        ? convertDollarsToCentsReturnInt(parseFloat(response.surchargeAmount))
-                                        : 0,
+                                    eftposSurcharge: response.surchargeAmount ? convertDollarsToCentsReturnInt(parseFloat(response.surchargeAmount)) : 0,
                                     eftposTip: response.tipAmount ? parseInt(response.tipAmount) : 0,
                                 };
                                 break;
@@ -343,9 +340,7 @@ const TyroProvider = (props: { children: React.ReactNode }) => {
                                     message: "Transaction Not Started",
                                     eftposReceipt: response.customerReceipt || "",
                                     eftposCardType: getCardType(response.cardType),
-                                    eftposSurcharge: response.surchargeAmount
-                                        ? convertDollarsToCentsReturnInt(parseFloat(response.surchargeAmount))
-                                        : 0,
+                                    eftposSurcharge: response.surchargeAmount ? convertDollarsToCentsReturnInt(parseFloat(response.surchargeAmount)) : 0,
                                     eftposTip: response.tipAmount ? parseInt(response.tipAmount) : 0,
                                 };
                                 break;
@@ -356,9 +351,7 @@ const TyroProvider = (props: { children: React.ReactNode }) => {
                                     message: "Please look at the terminal to determine what happened. Typically indicates a network error.",
                                     eftposReceipt: response.customerReceipt || "",
                                     eftposCardType: getCardType(response.cardType),
-                                    eftposSurcharge: response.surchargeAmount
-                                        ? convertDollarsToCentsReturnInt(parseFloat(response.surchargeAmount))
-                                        : 0,
+                                    eftposSurcharge: response.surchargeAmount ? convertDollarsToCentsReturnInt(parseFloat(response.surchargeAmount)) : 0,
                                     eftposTip: response.tipAmount ? parseInt(response.tipAmount) : 0,
                                 };
                                 break;
@@ -369,9 +362,7 @@ const TyroProvider = (props: { children: React.ReactNode }) => {
                                     message: "Unknown. Invalid State...",
                                     eftposReceipt: response.customerReceipt || "",
                                     eftposCardType: getCardType(response.cardType),
-                                    eftposSurcharge: response.surchargeAmount
-                                        ? convertDollarsToCentsReturnInt(parseFloat(response.surchargeAmount))
-                                        : 0,
+                                    eftposSurcharge: response.surchargeAmount ? convertDollarsToCentsReturnInt(parseFloat(response.surchargeAmount)) : 0,
                                     eftposTip: response.tipAmount ? parseInt(response.tipAmount) : 0,
                                 };
                                 break;

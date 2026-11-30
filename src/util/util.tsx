@@ -413,17 +413,15 @@ export const toDataURL = (url, callback) => {
     xhr.send();
 };
 
-export const checkIfPromotionValid = (promotion: IGET_RESTAURANT_PROMOTION): CheckIfPromotionValidResponse => {
-    const platform = process.env.REACT_APP_PLATFORM;
-
-    if (!platform || !promotion.availablePlatforms?.includes(ERegisterType[platform])) return CheckIfPromotionValidResponse.INVALID_PLATFORM;
+export const checkIfPromotionValid = (promotion: IGET_RESTAURANT_PROMOTION, registerType: ERegisterType | undefined): CheckIfPromotionValidResponse => {
+    if (!registerType || !promotion.availablePlatforms?.includes(registerType)) return CheckIfPromotionValidResponse.INVALID_PLATFORM;
 
     const now = new Date();
 
     if (promotion.startDate != null && isBefore(now, new Date(promotion.startDate))) return CheckIfPromotionValidResponse.EXPIRED;
     if (promotion.endDate != null && isAfter(now, new Date(promotion.endDate))) return CheckIfPromotionValidResponse.EXPIRED;
 
-    const isAvailable = promotion.availability && isPromotionAvailable(promotion.availability);
+    const isAvailable = isPromotionAvailable(promotion.availability);
     if (!isAvailable) return CheckIfPromotionValidResponse.UNAVAILABLE;
 
     return CheckIfPromotionValidResponse.VALID;
