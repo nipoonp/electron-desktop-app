@@ -732,7 +732,6 @@ export const GET_RESTAURANT = gql`
                                                 items {
                                                     id
                                                     displaySequence
-                                                    preSelectedQuantity
                                                     modifier {
                                                         id
                                                         name
@@ -752,6 +751,7 @@ export const GET_RESTAURANT = gql`
                                                         soldOutDate
                                                         availablePlatforms
                                                         subModifierGroups
+                                                        preSelectedQuantity
                                                         productModifier {
                                                             id
                                                             name
@@ -836,7 +836,6 @@ export const GET_RESTAURANT = gql`
                                                                             items {
                                                                                 id
                                                                                 displaySequence
-                                                                                preSelectedQuantity
                                                                                 modifier {
                                                                                     id
                                                                                     name
@@ -849,6 +848,7 @@ export const GET_RESTAURANT = gql`
                                                                                         region
                                                                                         identityPoolId
                                                                                     }
+                                                                                    preSelectedQuantity
                                                                                     productModifier {
                                                                                         id
                                                                                         name
@@ -1747,7 +1747,6 @@ export interface IGET_RESTAURANT_MODIFIER_GROUP {
 export interface IGET_RESTAURANT_MODIFIER_LINK {
     id: string;
     displaySequence: number;
-    preSelectedQuantity: number;
     modifier: IGET_RESTAURANT_MODIFIER;
 }
 
@@ -1766,6 +1765,7 @@ export interface IGET_RESTAURANT_MODIFIER {
     availablePlatforms: ERegisterType[];
     isAgeRescricted: boolean;
     subModifierGroups: string;
+    preSelectedQuantity: number;
     productModifier?: IGET_RESTAURANT_PRODUCT;
 }
 
@@ -2201,7 +2201,6 @@ export const GET_PRODUCTS_BY_SKUCODE_BY_EQ_RESTAURANT = gql`
                                 items {
                                     id
                                     displaySequence
-                                    preSelectedQuantity
                                     modifier {
                                         id
                                         name
@@ -2217,6 +2216,7 @@ export const GET_PRODUCTS_BY_SKUCODE_BY_EQ_RESTAURANT = gql`
                                         totalQuantityAvailable
                                         soldOut
                                         soldOutDate
+                                        preSelectedQuantity
                                         availablePlatforms
                                         productModifier {
                                             id
@@ -2299,7 +2299,6 @@ export const GET_PRODUCTS_BY_SKUCODE_BY_EQ_RESTAURANT = gql`
                                                             items {
                                                                 id
                                                                 displaySequence
-                                                                preSelectedQuantity
                                                                 modifier {
                                                                     id
                                                                     name
@@ -2315,6 +2314,7 @@ export const GET_PRODUCTS_BY_SKUCODE_BY_EQ_RESTAURANT = gql`
                                                                     totalQuantityAvailable
                                                                     soldOut
                                                                     soldOutDate
+                                                                    preSelectedQuantity
                                                                     availablePlatforms
                                                                 }
                                                             }
