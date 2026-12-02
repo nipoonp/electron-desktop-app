@@ -398,11 +398,14 @@ const CartProvider = (props: { children: React.ReactNode }) => {
     };
 
     const setUserAppliedPromotion = (promotion: IGET_RESTAURANT_PROMOTION): CheckIfPromotionValidResponse => {
-        if (!products) return CheckIfPromotionValidResponse.UNAVAILABLE;
+        if (!products?.length) return CheckIfPromotionValidResponse.EMPTY_CART;
 
         const status = checkIfPromotionValid(promotion, register?.type);
 
         if (status !== CheckIfPromotionValidResponse.VALID) return status;
+
+        const discount = getOrderDiscountAmount(promotion, products.map((product, index) => ({ ...product, index })), total);
+        if (!discount || discount.discountedAmount <= 0) return CheckIfPromotionValidResponse.INELIGIBLE;
 
         _setAvailablePromotions([promotion]);
         _setUserAppliedPromotionCode(promotion.code);

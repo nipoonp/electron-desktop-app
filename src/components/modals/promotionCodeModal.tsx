@@ -9,7 +9,7 @@ import { Button } from "../../tabin/components/button";
 import { Input } from "../../tabin/components/input";
 import { ModalV2 } from "../../tabin/components/modalv2";
 import { toast } from "../../tabin/components/toast";
-import { convertCentsToDollars } from "../../util/util";
+import { convertCentsToDollars, getPromotionRequirementError } from "../../util/util";
 import { GET_FAVOURITE_PROMOTIONS, GET_PROMOTION_BY_CODE, GET_PROMOTION_BY_ID, IGET_RESTAURANT_PROMOTION } from "../../graphql/customQueries";
 import "./promotionCodeModal.scss";
 
@@ -21,9 +21,9 @@ interface IPromotionCodeModalProps {
 type IFavouritePromotion = Pick<IGET_RESTAURANT_PROMOTION, "id" | "name" | "code">;
 
 export const PromotionCodeModal = (props: IPromotionCodeModalProps) => {
-    const { restaurant } = useRestaurant();
+    const { restaurant, menuCategories, menuProducts, menuModifiers } = useRestaurant();
     const { register } = useRegister();
-    const { promotion: appliedPromotion, setUserAppliedPromotion, setUserAppliedLoyaltyId, orderType, total, customerInformation, customerLoyaltyPoints } = useCart();
+    const { promotion: appliedPromotion, setUserAppliedPromotion, setUserAppliedLoyaltyId, products, orderType, total, customerInformation, customerLoyaltyPoints } = useCart();
 
     const [promotionCode, setPromotionCode] = useState("");
     const [error, setError] = useState("");
@@ -129,11 +129,21 @@ export const PromotionCodeModal = (props: IPromotionCodeModalProps) => {
                 } else {
                     setError(`This code is not valid for this platform. Please try another code`);
                 }
-            } else {
+            } else if (status === CheckIfPromotionValidResponse.EMPTY_CART) {
+                setError("Add items to your order before applying a promotion.");
+            } else if (status === CheckIfPromotionValidResponse.INELIGIBLE) {
+                setError(getPromotionRequirementError(appliedPromotion, products ?? [], {
+                    categories: menuCategories,
+                    products: menuProducts,
+                    modifiers: menuModifiers,
+                }));
+            } else if (status === CheckIfPromotionValidResponse.VALID) {
                 setUserAppliedLoyaltyId(loyaltyId ?? null);
 
                 toast.success("Your promotion has been applied!");
                 props.onClose();
+            } else {
+                setError("This promotion could not be applied to your order.");
             }
         } catch (error) {
             setError("Could not apply discount code. Please try again later");

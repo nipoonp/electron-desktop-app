@@ -540,6 +540,7 @@ export const GET_RESTAURANT = gql`
                             minQuantity
                             categoryIds
                             productIds
+                            modifierIds
                         }
                     }
                     discounts {
@@ -553,6 +554,7 @@ export const GET_RESTAURANT = gql`
                                     minQuantity
                                     categoryIds
                                     productIds
+                                    modifierIds
                                 }
                             }
                         }
@@ -1500,6 +1502,7 @@ export interface IGET_RESTAURANT_PROMOTION_ITEMS {
     minQuantity: number;
     categoryIds: string[];
     productIds: string[];
+    modifierIds?: string[] | null;
 }
 
 export interface IGET_RESTAURANT_PROMOTION_DISCOUNT {
@@ -1892,6 +1895,7 @@ export const GET_PROMOTION_BY_CODE = gql`
                         minQuantity
                         categoryIds
                         productIds
+                        modifierIds
                     }
                 }
                 discounts {
@@ -1905,6 +1909,7 @@ export const GET_PROMOTION_BY_CODE = gql`
                                 minQuantity
                                 categoryIds
                                 productIds
+                                modifierIds
                             }
                         }
                     }
@@ -1968,6 +1973,7 @@ export const GET_PROMOTION_BY_ID = gql`
                     minQuantity
                     categoryIds
                     productIds
+                    modifierIds
                 }
             }
             discounts {
@@ -1981,6 +1987,7 @@ export const GET_PROMOTION_BY_ID = gql`
                             minQuantity
                             categoryIds
                             productIds
+                            modifierIds
                         }
                     }
                 }

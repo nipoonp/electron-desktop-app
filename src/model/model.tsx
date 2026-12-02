@@ -611,6 +611,8 @@ export enum CheckIfPromotionValidResponse {
     UNAVAILABLE = "UNAVAILABLE",
     EXPIRED = "EXPIRED",
     INVALID_PLATFORM = "INVALID_PLATFORM",
+    EMPTY_CART = "EMPTY_CART",
+    INELIGIBLE = "INELIGIBLE",
 }
 
 export type LoyaltyUserSearchResult = {

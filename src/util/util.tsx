@@ -78,10 +78,7 @@ export const getOrderNumber = (orderNumberSuffix: string, orderNumberStart: numb
 };
 
 export const filterPrintProducts = (products: IGET_RESTAURANT_ORDER_PRODUCT_FRAGMENT[], printer: IGET_RESTAURANT_REGISTER_PRINTER) => {
-    if (
-        (!printer.ignoreCategories || printer.ignoreCategories.items.length == 0) &&
-        (!printer.ignoreProducts || printer.ignoreProducts.items.length == 0)
-    )
+    if ((!printer.ignoreCategories || printer.ignoreCategories.items.length == 0) && (!printer.ignoreProducts || printer.ignoreProducts.items.length == 0))
         return products;
 
     products.forEach((product) => {
@@ -208,16 +205,10 @@ export const isItemAvailable = (availability?: IGET_RESTAURANT_ITEM_AVAILABILITY
 };
 
 // Sums a loyalty user's materialised per-loyalty balances, scoped to the loyalties in the active group.
-export const calculateLoyaltyPointsForGroup = (
-    loyaltyBalances: { loyaltyId?: string | null; points: number }[],
-    loyaltyGroupIds: string[],
-): number => {
+export const calculateLoyaltyPointsForGroup = (loyaltyBalances: { loyaltyId?: string | null; points: number }[], loyaltyGroupIds: string[]): number => {
     const groupLoyaltyIds = new Set(loyaltyGroupIds);
 
-    return loyaltyBalances.reduce(
-        (total, { loyaltyId, points }) => (loyaltyId && groupLoyaltyIds.has(loyaltyId) ? total + (points || 0) : total),
-        0,
-    );
+    return loyaltyBalances.reduce((total, { loyaltyId, points }) => (loyaltyId && groupLoyaltyIds.has(loyaltyId) ? total + (points || 0) : total), 0);
 };
 
 export const getProductQuantityAvailable = (
@@ -314,8 +305,7 @@ export const getCartProductUnitTotalPrice = (cartProduct: ICartProduct): number 
                 modifier.productModifiers.forEach((productModifier) => {
                     productModifier.modifierGroups.forEach((orderedProductModifierModifierGroup) => {
                         orderedProductModifierModifierGroup.modifiers.forEach((orderedProductModifierModifier) => {
-                            const nestedChangedQuantity =
-                                orderedProductModifierModifier.quantity - orderedProductModifierModifier.preSelectedQuantity;
+                            const nestedChangedQuantity = orderedProductModifierModifier.quantity - orderedProductModifierModifier.preSelectedQuantity;
                             if (nestedChangedQuantity > 0) {
                                 price += orderedProductModifierModifier.price * nestedChangedQuantity;
                             }
@@ -429,88 +419,152 @@ export const checkIfPromotionValid = (promotion: IGET_RESTAURANT_PROMOTION, regi
     return CheckIfPromotionValidResponse.VALID;
 };
 
-const buildPromotionSortComparator = (applyToCheapest: boolean, applyToModifiers: boolean) => {
-    const priceKey = applyToModifiers ? "totalPrice" : "price";
-    const order = applyToCheapest ? 1 : -1;
+interface ICartPromotionItem {
+    key: string;
+    product: ICartProduct;
+    modifier?: ICartModifier;
+    quantity: number;
+}
 
-    return (a: ICartProduct, b: ICartProduct) => (a[priceKey] - b[priceKey]) * order;
+interface IPromotionItemMatches {
+    matchingItems: ICartPromotionItem[];
+    matchingItemsPerApplication: ICartPromotionItem[][];
+    applications: number;
+}
+
+const getPromotionProductMatch = (product: ICartProduct): ICartPromotionItem => ({
+    key: product.index !== undefined ? `idx-${product.index}` : `id-${product.id}`,
+    product,
+    quantity: product.quantity,
+});
+
+const getPromotionItemPrice = (item: ICartPromotionItem, applyToModifiers: boolean) => {
+    if (item.modifier) return item.modifier.price;
+    return applyToModifiers ? item.product.totalPrice : item.product.price;
 };
 
-const findPromotionItemMatches = (cartProducts: ICartProduct[], item: IGET_RESTAURANT_PROMOTION_ITEMS) => {
-    const matchingProducts = new Set<ICartProduct>();
-    let quantityCounted = 0;
+const buildPromotionSortComparator = (applyToCheapest: boolean, applyToModifiers: boolean) => {
+    const order = applyToCheapest ? 1 : -1;
 
-    cartProducts.forEach((cartProduct) => {
+    return (a: ICartPromotionItem, b: ICartPromotionItem) => (getPromotionItemPrice(a, applyToModifiers) - getPromotionItemPrice(b, applyToModifiers)) * order;
+};
+
+const findPromotionItemMatches = (cartProducts: ICartProduct[], item: IGET_RESTAURANT_PROMOTION_ITEMS, matchModifiers: boolean) => {
+    const matchingItems: ICartPromotionItem[] = [];
+
+    cartProducts.forEach((cartProduct, cartProductIndex) => {
         const matchesCategory = cartProduct.category?.id && item.categoryIds?.includes(cartProduct.category.id);
         const matchesProduct = item.productIds?.includes(cartProduct.id);
 
-        if (matchesCategory || matchesProduct) {
-            matchingProducts.add(cartProduct);
-            quantityCounted += cartProduct.quantity;
-        }
+        if (matchesCategory || matchesProduct) matchingItems.push(getPromotionProductMatch(cartProduct));
+        if (!matchModifiers || !item.modifierIds?.length) return;
+
+        const findModifierMatches = (product: ICartProduct, quantity: number, path: string) => {
+            product.modifierGroups.forEach((group, groupIndex) => {
+                group.modifiers.forEach((modifier, modifierIndex) => {
+                    if (!(modifier.quantity > 0)) return;
+
+                    const key = `${path}-${groupIndex}-${modifierIndex}`;
+                    if (item.modifierIds?.includes(modifier.id)) {
+                        matchingItems.push({ key, product: cartProduct, modifier, quantity: modifier.quantity * quantity });
+                    }
+
+                    modifier.productModifiers?.forEach((nested, nestedIndex) => {
+                        findModifierMatches(nested, nested.quantity * quantity, `${key}-${nestedIndex}`);
+                    });
+                });
+            });
+        };
+
+        findModifierMatches(cartProduct, cartProduct.quantity, `modifier-${cartProductIndex}`);
     });
 
     return {
-        matchingProducts: Array.from(matchingProducts),
-        quantityCounted,
+        matchingItems,
+        quantityCounted: matchingItems.reduce((sum, match) => sum + match.quantity, 0),
     };
 };
 
-const getMatchingPromotionProducts = (
+export const getPromotionRequirementError = (
+    promotion: IGET_RESTAURANT_PROMOTION,
+    cartProducts: ICartProduct[],
+    menu: {
+        categories: Record<string, { name: string }>;
+        products: Record<string, { name: string }>;
+        modifiers: Record<string, { name: string }>;
+    },
+) => {
+    const getMissingSelections = (items: IGET_RESTAURANT_PROMOTION_ITEMS[]) => items.flatMap((item) => {
+        const { quantityCounted } = findPromotionItemMatches(cartProducts, item, promotion.type !== EPromotionType.ENTIREORDER);
+        if (quantityCounted >= item.minQuantity) return [];
+
+        const names = [
+            ...(item.categoryIds ?? []).map((id) => menu.categories[id]?.name),
+            ...(item.productIds ?? []).map((id) => menu.products[id]?.name),
+            ...(item.modifierIds ?? []).map((id) => menu.modifiers[id]?.name),
+        ].filter(Boolean);
+        const remaining = item.minQuantity - quantityCounted;
+        const description = Array.from(new Set(names)).join(" or ") || "eligible items";
+        return [`Add ${remaining} more ${remaining === 1 ? "selection" : "selections"} from ${description} (${item.minQuantity} required).`];
+    });
+
+    const qualifyingRequirements = promotion.type === EPromotionType.ENTIREORDER ? [] : getMissingSelections(promotion.items.items);
+    if (qualifyingRequirements.length) return qualifyingRequirements.join(" ");
+
+    const discountRequirements = promotion.discounts.items.map((discount) => getMissingSelections(discount.items?.items ?? []));
+    if (discountRequirements.length && discountRequirements.every((requirements) => requirements.length > 0)) {
+        return `To receive a discount, add the required discounted items. ${discountRequirements.map((requirements) => requirements.join(" ")).join(" Or: ")}`;
+    }
+
+    return "This promotion does not reduce the price of the selected items.";
+};
+
+const getMatchingPromotionItems = (
     cartProducts: ICartProduct[],
     promotionItems: IGET_RESTAURANT_PROMOTION_ITEMS[],
     applyToCheapest: boolean,
     applyToModifiers: boolean,
     maxApplications?: number,
-): { matchingProducts: ICartProduct[]; matchingProductsPerApplication: ICartProduct[][]; applications: number } | null => {
+    matchModifiers: boolean = true,
+): IPromotionItemMatches | null => {
     let applications = Number.MAX_SAFE_INTEGER;
-    const matchingProductsByPromotionItem: { products: ICartProduct[]; item: IGET_RESTAURANT_PROMOTION_ITEMS }[] = [];
+    const matchesByPromotionItem: { matches: ICartPromotionItem[]; item: IGET_RESTAURANT_PROMOTION_ITEMS }[] = [];
 
-    // Check all promotion items meet minimum quantity requirements
+    // Every item group must meet its minimum quantity before the promotion can apply.
     for (const item of promotionItems) {
-        const { matchingProducts, quantityCounted } = findPromotionItemMatches(cartProducts, item);
+        const { matchingItems, quantityCounted } = findPromotionItemMatches(cartProducts, item, matchModifiers);
+        if (quantityCounted < item.minQuantity) return null;
 
-        if (quantityCounted < item.minQuantity) {
-            return null; // Condition not met
-        }
-
-        matchingProductsByPromotionItem.push({ products: matchingProducts, item });
+        matchesByPromotionItem.push({ matches: matchingItems, item });
         applications = Math.min(applications, Math.floor(quantityCounted / item.minQuantity));
     }
 
     if (maxApplications !== undefined) applications = Math.min(applications, maxApplications);
-
     if (applications === Number.MAX_SAFE_INTEGER || applications === 0) return null;
 
-    // Distribute products across applications
     const comparator = buildPromotionSortComparator(applyToCheapest, applyToModifiers);
-    const matchingProductsPerApplication: ICartProduct[][] = Array.from({ length: applications }, () => []);
-    const aggregatedProducts = new Map<string, ICartProduct>();
+    const matchingItemsPerApplication: ICartPromotionItem[][] = Array.from({ length: applications }, () => []);
+    const aggregatedItems = new Map<string, ICartPromotionItem>();
 
-    const getProductKey = (p: ICartProduct) => (p.index !== undefined ? `idx-${p.index}` : `id-${p.id}`);
-
-    matchingProductsByPromotionItem.forEach(({ products, item }) => {
-        const sortedProducts = [...products].sort(comparator);
+    // Allocate the required product and modifier quantities to each application.
+    matchesByPromotionItem.forEach(({ matches, item }) => {
+        const sortedItems = [...matches].sort(comparator);
         const minQuantity = item.minQuantity || 1;
-
         let applicationIndex = 0;
         let remainingForCurrentApplication = minQuantity;
 
-        sortedProducts.forEach((p) => {
-            let quantityLeft = p.quantity;
+        sortedItems.forEach((match) => {
+            let quantityLeft = match.quantity;
 
             while (quantityLeft > 0 && applicationIndex < applications) {
                 const qtyToUse = Math.min(quantityLeft, remainingForCurrentApplication);
-                const productForApplication = { ...p, quantity: qtyToUse };
+                matchingItemsPerApplication[applicationIndex].push({ ...match, quantity: qtyToUse });
 
-                matchingProductsPerApplication[applicationIndex].push(productForApplication);
-
-                const key = getProductKey(p);
-                const existing = aggregatedProducts.get(key);
+                const existing = aggregatedItems.get(match.key);
                 if (existing) {
                     existing.quantity += qtyToUse;
                 } else {
-                    aggregatedProducts.set(key, { ...p, quantity: qtyToUse });
+                    aggregatedItems.set(match.key, { ...match, quantity: qtyToUse });
                 }
 
                 quantityLeft -= qtyToUse;
@@ -524,11 +578,7 @@ const getMatchingPromotionProducts = (
         });
     });
 
-    return {
-        matchingProducts: Array.from(aggregatedProducts.values()),
-        matchingProductsPerApplication,
-        applications,
-    };
+    return { matchingItems: Array.from(aggregatedItems.values()), matchingItemsPerApplication, applications };
 };
 
 export const applyDiscountToCartProducts = (promotion: ICartPromotion | null, cartProducts: ICartProduct[]) => {
@@ -544,49 +594,44 @@ export const applyDiscountToCartProducts = (promotion: ICartPromotion | null, ca
     return cartProductsCpy;
 };
 
-const discountMatchingProducts = (
-    matchingProducts: ICartProduct[],
+const discountMatchingPromotionItems = (
+    matchingItems: ICartPromotionItem[],
     discountedAmount: number,
     applyToModifiers: boolean,
     applications: number = 1,
-    matchingProductsPerApplication?: ICartProduct[][],
+    matchingItemsPerApplication?: ICartPromotionItem[][],
     perApplicationDiscounts?: number[],
-) => {
-    if (matchingProducts.length === 0) return matchingProducts;
-
-    const matchingProductsCpy = matchingProducts.map((p) => ({ ...p }));
-    const productsPerApplication = matchingProductsPerApplication?.length ? matchingProductsPerApplication : [matchingProductsCpy];
+): ICartProduct[] => {
+    const itemsPerApplication = matchingItemsPerApplication?.length ? matchingItemsPerApplication : [matchingItems];
     const applicationsToUse = Math.max(1, applications || 1);
-
-    const getProductKey = (p: ICartProduct) => (p.index !== undefined ? `idx-${p.index}` : `id-${p.id}`);
-    const discountMap = new Map<string, number>();
+    const discountByItem = new Map<string, number>();
 
     for (let i = 0; i < applicationsToUse; i++) {
-        const appProducts = productsPerApplication[i] || [];
-        const appDiscountTotal = perApplicationDiscounts?.[i] ?? discountedAmount / applicationsToUse;
-        let remainingAppDiscount = appDiscountTotal;
+        let remainingDiscount = perApplicationDiscounts?.[i] ?? discountedAmount / applicationsToUse;
+        const sortedItems = [...(itemsPerApplication[i] || [])].sort(buildPromotionSortComparator(true, applyToModifiers));
 
-        const priceKey = applyToModifiers ? "totalPrice" : "price";
-        const sortedProducts = [...appProducts].sort((a, b) => a[priceKey] - b[priceKey]);
+        for (const item of sortedItems) {
+            if (remainingDiscount <= 0) break;
 
-        for (const p of sortedProducts) {
-            if (remainingAppDiscount <= 0) break;
-
-            const discountablePerUnit = applyToModifiers ? p.totalPrice : p.price;
-            const maxDiscountForProduct = discountablePerUnit * p.quantity;
-            const appliedDiscount = Math.min(remainingAppDiscount, maxDiscountForProduct);
-            const key = getProductKey(p);
-
-            discountMap.set(key, (discountMap.get(key) || 0) + appliedDiscount);
-            remainingAppDiscount -= appliedDiscount;
+            const appliedDiscount = Math.min(remainingDiscount, getPromotionItemPrice(item, applyToModifiers) * item.quantity);
+            discountByItem.set(item.key, (discountByItem.get(item.key) || 0) + appliedDiscount);
+            remainingDiscount -= appliedDiscount;
         }
     }
 
-    matchingProductsCpy.forEach((p) => {
-        p.discount = Math.floor(discountMap.get(getProductKey(p)) || 0);
+    // Both product and modifier discounts belong to their original cart line.
+    const discountedProducts = new Map<ICartProduct, ICartProduct>();
+    matchingItems.forEach((item) => {
+        const product = discountedProducts.get(item.product) ?? {
+            ...item.product,
+            quantity: item.modifier ? item.product.quantity : item.quantity,
+            discount: 0,
+        };
+        product.discount += Math.floor(discountByItem.get(item.key) || 0);
+        discountedProducts.set(item.product, product);
     });
 
-    return matchingProductsCpy;
+    return Array.from(discountedProducts.values());
 };
 
 const calculateApplicationDiscount = (discount: IGET_RESTAURANT_PROMOTION_DISCOUNT, discountableAmount: number): number => {
@@ -605,7 +650,7 @@ const calculateApplicationDiscount = (discount: IGET_RESTAURANT_PROMOTION_DISCOU
 const processPromotionDiscounts = (
     cartProducts: ICartProduct[],
     discounts: IGET_RESTAURANT_PROMOTION_DISCOUNT[],
-    matchingPromotionProducts?: { matchingProducts: ICartProduct[]; matchingProductsPerApplication: ICartProduct[][]; applications: number },
+    matchingPromotionItems?: IPromotionItemMatches,
     total: number = 0,
     applyToCheapest: boolean = false,
     applyToModifiers: boolean = false,
@@ -613,60 +658,48 @@ const processPromotionDiscounts = (
 ) => {
     let currentBestDiscount = {
         amount: 0,
-        matchingProducts: [] as ICartProduct[],
-        matchingProductsPerApplication: [] as ICartProduct[][],
+        matchingItems: [] as ICartPromotionItem[],
+        matchingItemsPerApplication: [] as ICartPromotionItem[][],
         applications: 1,
         perApplicationDiscounts: [] as number[],
     };
 
-    const getTotalDiscountableAmount = (products: ICartProduct[]) => {
-        const priceKey = applyToModifiers ? "totalPrice" : "price";
-        return products.reduce((sum, p) => sum + p[priceKey] * p.quantity, 0);
-    };
-
     discounts.forEach((discount) => {
-        let baseApplications = matchingPromotionProducts?.applications ?? (total ? 1 : 0);
-        if (maxApplications != null && baseApplications) {
-            baseApplications = Math.min(baseApplications, maxApplications);
-        }
+        let baseApplications = matchingPromotionItems?.applications ?? (total ? 1 : 0);
+        if (maxApplications != null && baseApplications) baseApplications = Math.min(baseApplications, maxApplications);
 
+        let matches = matchingPromotionItems;
         let applications = baseApplications;
-        let matchingDiscountProducts: ICartProduct[] | null = null;
-        let matchingDiscountProductsPerApplication: ICartProduct[][] | null = null;
 
-        // Handle related items promotion
         if (discount.items?.items.length > 0) {
-            const matchingDiscountResults = getMatchingPromotionProducts(
+            // Entire-order discounts retain their existing product-only item matching.
+            const relatedMatches = getMatchingPromotionItems(
                 cartProducts,
                 discount.items.items,
                 applyToCheapest,
                 applyToModifiers,
                 baseApplications,
+                matchingPromotionItems !== undefined,
             );
+            if (!relatedMatches) return;
 
-            if (!matchingDiscountResults) return;
-
-            matchingDiscountProducts = matchingDiscountResults.matchingProducts;
-            matchingDiscountProductsPerApplication = matchingDiscountResults.matchingProductsPerApplication;
-            applications =
-                baseApplications && matchingDiscountResults.applications
-                    ? Math.min(baseApplications, matchingDiscountResults.applications)
-                    : (matchingDiscountResults.applications ?? baseApplications);
+            matches = relatedMatches;
+            applications = baseApplications ? Math.min(baseApplications, relatedMatches.applications) : relatedMatches.applications;
         }
 
         const applicationCount = applications || 1;
-        const productsForDiscount = matchingDiscountProducts || matchingPromotionProducts?.matchingProducts || [];
-        const perApplicationProducts = matchingDiscountProductsPerApplication || matchingPromotionProducts?.matchingProductsPerApplication || [];
-        const productsPerApplication = perApplicationProducts.length ? perApplicationProducts : [productsForDiscount];
-
+        const matchingItems = matches?.matchingItems || [];
+        const matchingItemsPerApplication = matches?.matchingItemsPerApplication.length ? matches.matchingItemsPerApplication : [matchingItems];
         const perApplicationDiscounts: number[] = [];
         let totalDiscountAmount = 0;
 
         for (let i = 0; i < applicationCount; i++) {
-            const appProducts = productsPerApplication[i] || [];
-            const appDiscountableAmount = total ? total / applicationCount : getTotalDiscountableAmount(appProducts);
+            const items = matchingItemsPerApplication[i] || [];
+            const discountableAmount = total
+                ? total / applicationCount
+                : items.reduce((sum, item) => sum + getPromotionItemPrice(item, applyToModifiers) * item.quantity, 0);
+            const applicationDiscount = calculateApplicationDiscount(discount, discountableAmount);
 
-            const applicationDiscount = calculateApplicationDiscount(discount, appDiscountableAmount);
             perApplicationDiscounts.push(applicationDiscount);
             totalDiscountAmount += applicationDiscount;
         }
@@ -674,8 +707,8 @@ const processPromotionDiscounts = (
         if (currentBestDiscount.amount < totalDiscountAmount) {
             currentBestDiscount = {
                 amount: totalDiscountAmount,
-                matchingProducts: productsForDiscount,
-                matchingProductsPerApplication: productsPerApplication,
+                matchingItems,
+                matchingItemsPerApplication,
                 applications: applicationCount,
                 perApplicationDiscounts,
             };
@@ -683,8 +716,8 @@ const processPromotionDiscounts = (
     });
 
     return {
-        matchingProducts: currentBestDiscount.matchingProducts,
-        matchingProductsPerApplication: currentBestDiscount.matchingProductsPerApplication,
+        matchingItems: currentBestDiscount.matchingItems,
+        matchingItemsPerApplication: currentBestDiscount.matchingItemsPerApplication,
         perApplicationDiscounts: currentBestDiscount.perApplicationDiscounts,
         applications: currentBestDiscount.applications,
         discountedAmount: Math.floor(currentBestDiscount.amount),
@@ -694,60 +727,33 @@ const processPromotionDiscounts = (
 export const getOrderDiscountAmount = (promotion: IGET_RESTAURANT_PROMOTION, cartProducts: ICartProduct[], total?: number) => {
     const isEntireOrder = promotion.type === EPromotionType.ENTIREORDER;
     const maxApplications = promotion.maxApplicationsPerOrder ?? 1;
+    const matchingPromotionItems = isEntireOrder
+        ? undefined
+        : getMatchingPromotionItems(cartProducts, promotion.items.items, promotion.applyToCheapest, promotion.applyToModifiers, maxApplications);
 
-    let bestPromotionDiscount;
+    if (matchingPromotionItems === null) return null;
 
-    if (isEntireOrder) {
-        bestPromotionDiscount = processPromotionDiscounts(
-            cartProducts,
-            promotion.discounts.items,
-            undefined,
-            total,
-            undefined,
+    const { matchingItems, matchingItemsPerApplication, ...bestDiscount } = processPromotionDiscounts(
+        cartProducts,
+        promotion.discounts.items,
+        matchingPromotionItems,
+        isEntireOrder ? total : undefined,
+        isEntireOrder ? false : promotion.applyToCheapest,
+        promotion.applyToModifiers,
+        maxApplications,
+    );
+
+    return {
+        ...bestDiscount,
+        matchingProducts: discountMatchingPromotionItems(
+            isEntireOrder ? cartProducts.map(getPromotionProductMatch) : matchingItems,
+            bestDiscount.discountedAmount,
             promotion.applyToModifiers,
-            maxApplications,
-        );
-
-        bestPromotionDiscount.matchingProducts = discountMatchingProducts(
-            cartProducts,
-            bestPromotionDiscount.discountedAmount,
-            promotion.applyToModifiers,
-            bestPromotionDiscount.applications,
-            bestPromotionDiscount.matchingProductsPerApplication,
-            bestPromotionDiscount.perApplicationDiscounts,
-        );
-    } else {
-        const matchingPromotionProducts = getMatchingPromotionProducts(
-            cartProducts,
-            promotion.items.items,
-            promotion.applyToCheapest,
-            promotion.applyToModifiers,
-            maxApplications,
-        );
-
-        if (!matchingPromotionProducts) return null;
-
-        bestPromotionDiscount = processPromotionDiscounts(
-            cartProducts,
-            promotion.discounts.items,
-            matchingPromotionProducts,
-            undefined,
-            promotion.applyToCheapest,
-            promotion.applyToModifiers,
-            maxApplications,
-        );
-
-        bestPromotionDiscount.matchingProducts = discountMatchingProducts(
-            bestPromotionDiscount.matchingProducts,
-            bestPromotionDiscount.discountedAmount,
-            promotion.applyToModifiers,
-            bestPromotionDiscount.applications,
-            bestPromotionDiscount.matchingProductsPerApplication,
-            bestPromotionDiscount.perApplicationDiscounts,
-        );
-    }
-
-    return bestPromotionDiscount;
+            bestDiscount.applications,
+            matchingItemsPerApplication,
+            bestDiscount.perApplicationDiscounts,
+        ),
+    };
 };
 
 const processProductsForPrint = (products: IGET_RESTAURANT_ORDER_PRODUCT_FRAGMENT[]) => {
@@ -945,20 +951,8 @@ export const getRestaurantTimings = (operatingHours: IGET_RESTAURANT_OPERATING_H
             try {
                 const newIntervals = eachMinuteOfInterval(
                     {
-                        start: new Date(
-                            date.getFullYear(),
-                            date.getMonth(),
-                            date.getDate(),
-                            parseInt(openingTimeSlotHour),
-                            parseInt(openingTimeSlotMinute),
-                        ),
-                        end: new Date(
-                            date.getFullYear(),
-                            date.getMonth(),
-                            date.getDate(),
-                            parseInt(closingTimeSlotHour),
-                            parseInt(closingTimeSlotMinute),
-                        ),
+                        start: new Date(date.getFullYear(), date.getMonth(), date.getDate(), parseInt(openingTimeSlotHour), parseInt(openingTimeSlotMinute)),
+                        end: new Date(date.getFullYear(), date.getMonth(), date.getDate(), parseInt(closingTimeSlotHour), parseInt(closingTimeSlotMinute)),
                     },
                     { step: timeInterval },
                 );
@@ -1059,10 +1053,7 @@ export const getOrderLineSignature = (product: IGET_RESTAURANT_ORDER_PRODUCT_FRA
             (g.modifiers || [])
                 .filter((m) => m.quantity > 0)
                 .map((m) => {
-                    const nestedSig = (m.productModifiers || [])
-                        .map(getOrderLineSignature)
-                        .sort()
-                        .join(";");
+                    const nestedSig = (m.productModifiers || []).map(getOrderLineSignature).sort().join(";");
                     return `${m.id}:${m.quantity}${nestedSig ? `(${nestedSig})` : ""}`;
                 }),
         )
