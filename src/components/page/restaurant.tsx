@@ -746,17 +746,17 @@ const Restaurant = () => {
                             {/* <div className="product-category-name h1 text-center mb-6">{c.name}</div> */}
                             {/* {c.description && <div className="product-category-description text-bold text-center mb-6 h3">{c.description}</div>} */}
                             {subCategories.length > 0 && (
-                                <div className="product-sub-category-wrapper mb-6">
+                                <div className="product-sub-category-wrapper mb-3">
                                     {subCategories.map((subCategory) => (
                                         <div
-                                            className={`product-sub-category h3 ${selectedSubCategory === subCategory ? "selected" : ""}`}
+                                            className={`product-sub-category ${selectedSubCategory === subCategory ? "selected" : ""}`}
                                             onClick={() => setSelectedSubCategory(subCategory)}
                                         >
                                             {subCategory}
                                         </div>
                                     ))}
                                     <div
-                                        className={`product-sub-category background-grey h3 ${selectedSubCategory === null ? "selected" : ""}`}
+                                        className={`product-sub-category background-grey ${selectedSubCategory === null ? "selected" : ""}`}
                                         onClick={() => setSelectedSubCategory(null)}
                                     >
                                         All
