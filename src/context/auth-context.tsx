@@ -36,6 +36,8 @@ type ContextProps = {
     user?: ICognitoUser;
     email?: string;
     isAdmin: boolean;
+    isSales: boolean;
+    isSupport: boolean;
 };
 
 // FACTORIES
@@ -76,18 +78,8 @@ const resendCode = (email: string) => {
     return Auth.resendSignUp(email).catch((err) => logger.info("Error: ", err));
 };
 
-const checkIfUserIsAdmin = (data: any) => {
-    let admin = false;
-
-    data.signInUserSession.idToken &&
-        data.signInUserSession.idToken.payload["cognito:groups"] &&
-        data.signInUserSession.idToken.payload["cognito:groups"].map((group: string) => {
-            if (group === "Admin") {
-                admin = true;
-            }
-        });
-
-    return admin;
+const getUserGroups = (data: ICognitoUser & { signInUserSession?: { idToken?: { payload?: { "cognito:groups"?: string[] } } } }) => {
+    return data.signInUserSession?.idToken?.payload?.["cognito:groups"] ?? [];
 };
 
 // CONTEXT
@@ -132,6 +124,8 @@ const AuthContext = createContext<ContextProps>({
     status: AuthenticationStatus.Unauthenticated,
     resendCode: resendCode,
     isAdmin: false,
+    isSales: false,
+    isSupport: false,
 });
 
 // REDUCER
@@ -141,6 +135,8 @@ interface IState {
     email: string | null;
     password: string | null;
     isAdmin: boolean;
+    isSales: boolean;
+    isSupport: boolean;
 }
 const initialState: IState = {
     user: null,
@@ -148,11 +144,13 @@ const initialState: IState = {
     email: null,
     password: null,
     isAdmin: false,
+    isSales: false,
+    isSupport: false,
 };
 
 type Action =
     | { type: "loaded" }
-    | { type: "signIn"; user: ICognitoUser; isAdmin: boolean }
+    | { type: "signIn"; user: ICognitoUser }
     | { type: "unconfirmedSignUp"; password: string; email: string }
     | { type: "signUp"; user: ICognitoUser }
     | { type: "signOut" }
@@ -175,7 +173,8 @@ const reducer = (state: IState, action: Action) => {
                 ...state,
                 status: AuthenticationStatus.Unauthenticated,
             };
-        case "signIn":
+        case "signIn": {
+            const groups = getUserGroups(action.user);
             return {
                 ...state,
                 user: action.user,
@@ -184,8 +183,11 @@ const reducer = (state: IState, action: Action) => {
                 // email: user.attributes.email,
                 email: action.user.attributes.email,
                 password: null,
-                isAdmin: action.isAdmin,
+                isAdmin: groups.includes("Admin"),
+                isSales: groups.includes("Sales"),
+                isSupport: groups.includes("Support"),
             };
+        }
         case "unconfirmedSignUp":
             return {
                 ...state,
@@ -207,6 +209,8 @@ const reducer = (state: IState, action: Action) => {
                 status: AuthenticationStatus.Unauthenticated,
                 email: null,
                 password: null,
+                isSales: false,
+                isSupport: false,
             };
         case "unconfirmedSignIn":
             return {
@@ -270,10 +274,7 @@ function AuthProvider(props: any) {
                     logger.error(e);
                 }
 
-                const isAdmin = checkIfUserIsAdmin(user);
-
-                //@ts-ignore
-                dispatch({ type: "signIn", user: user, isAdmin: isAdmin });
+                if (user) dispatch({ type: "signIn", user });
                 break;
             case "signUp":
                 logger.info("user signed up");
@@ -316,9 +317,7 @@ function AuthProvider(props: any) {
             if (data && data.attributes && data.signInUserSession) {
                 logger.info("User signed in");
 
-                const isAdmin = checkIfUserIsAdmin(data);
-
-                dispatch({ type: "signIn", user: data, isAdmin: isAdmin });
+                dispatch({ type: "signIn", user: data });
             } else {
                 logger.info("No user");
                 dispatch({ type: "loaded" });
@@ -421,6 +420,8 @@ function AuthProvider(props: any) {
                 user: state.user,
                 status: state.status,
                 isAdmin: state.isAdmin,
+                isSales: state.isSales,
+                isSupport: state.isSupport,
             }}
             {...props}
         />

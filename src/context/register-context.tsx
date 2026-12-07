@@ -4,6 +4,7 @@ import { useMutation } from "@apollo/client";
 import { UPDATE_REGISTER_KEY } from "../graphql/customMutations";
 import { ERegisterType, IGET_RESTAURANT_REGISTER } from "../graphql/customQueries";
 import { getCloudFrontDomainName } from "../private/aws-custom";
+import { useAuth } from "./auth-context";
 import { useRestaurant } from "./restaurant-context";
 
 type ContextProps = {
@@ -28,39 +29,28 @@ const RegisterProvider = (props: { children: React.ReactNode }) => {
     const [registerKey, _setRegisterKey] = useState<string | null>(null);
     const [register, setRegister] = useState<IGET_RESTAURANT_REGISTER | null>(null);
     const { restaurant } = useRestaurant();
+    const { isSales, isSupport } = useAuth();
+    const isTabinUser = isSales || isSupport;
 
     useEffect(() => {
         const storedRegisterKey = localStorage.getItem("registerKey");
 
-        let matchingRegister: IGET_RESTAURANT_REGISTER | null = null;
-
-        restaurant &&
-            restaurant.registers.items.forEach((r) => {
-                if (storedRegisterKey == r.id && r.active == true) {
-                    matchingRegister = r;
-                }
-            });
-
+        const matchingRegister = restaurant?.registers.items.find((r) => r.id === storedRegisterKey && (isTabinUser || r.active === true)) ?? null;
         setRegister(matchingRegister);
-    }, [restaurant, registerKey]);
+    }, [restaurant, registerKey, isTabinUser]);
 
     const [updateRegisterKeyMutation, { data, loading, error }] = useMutation(UPDATE_REGISTER_KEY, {
         update: (proxy, mutationResult) => {},
     });
 
     const connectRegister = (key: string) => {
-        let keyValid = false;
-
-        restaurant &&
-            restaurant.registers.items.forEach((register) => {
-                if (key == register.id && register.active == false) {
-                    keyValid = true;
-                }
-            });
+        const keyValid = restaurant?.registers.items.some((r) => r.id === key && (isTabinUser || r.active === false));
 
         if (keyValid) {
             localStorage.setItem("registerKey", key);
             _setRegisterKey(key);
+
+            if (isTabinUser) return Promise.resolve();
 
             return updateRegisterKeyMutation({
                 variables: {
@@ -76,6 +66,8 @@ const RegisterProvider = (props: { children: React.ReactNode }) => {
     const disconnectRegister = (key: string) => {
         localStorage.removeItem("registerKey");
         _setRegisterKey(null);
+
+        if (isTabinUser) return Promise.resolve();
 
         return updateRegisterKeyMutation({
             variables: {

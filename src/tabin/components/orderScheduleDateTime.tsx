@@ -1,11 +1,10 @@
-import { add, format, isAfter, isToday, isTomorrow } from "date-fns";
+import { add, addMinutes, format, isAfter, isToday, isTomorrow } from "date-fns";
 import { useEffect, useState } from "react";
 import { Select } from "./select";
 
 import "./orderScheduleDateTime.scss";
 import { IGET_RESTAURANT_OPERATING_HOURS } from "../../graphql/customQueries";
 import { getIsRestaurantOpen, getRestaurantTimings } from "../../util/util";
-import { addMinutes } from "date-fns/esm";
 
 const RESTAURANT_TIMINGS_INTERVAL = 5;
 

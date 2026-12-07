@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useRestaurant } from "../../context/restaurant-context";
 import { FullScreenSpinner } from "../../tabin/components/fullScreenSpinner";
-import { beginOrderPath } from "../main";
+import { beginOrderPath, logoutPath } from "../main";
 import { useRegister } from "../../context/register-context";
 import { toast } from "../../tabin/components/toast";
 import { Button } from "../../tabin/components/button";
@@ -18,7 +18,7 @@ export default () => {
     const [showFullScreenSpinner, setShowFullScreenSpinner] = useState(false);
 
     useEffect(() => {
-        if (userRestaurants && userRestaurants.length == 1) {
+        if (userRestaurants?.length === 1 && userRestaurants[0].verified === true) {
             onConnect(userRestaurants[0].id);
         }
     }, [userRestaurants]);
@@ -51,8 +51,10 @@ export default () => {
                 {showFullScreenSpinner && <FullScreenSpinner show={true} />}
                 <div className="restaurant-list">
                     <div className="h2 mb-6">Select a restaurant to access</div>
-                    {userRestaurants &&
-                        userRestaurants.map((userRestaurant, index) => (
+                    {userRestaurants
+                        ?.filter((userRestaurant) => userRestaurant.verified === true)
+                        .sort((a, b) => a.name.localeCompare(b.name))
+                        .map((userRestaurant, index) => (
                             <div key={userRestaurant.id}>
                                 {index != 0 && <div className="separator-4"></div>}
                                 <div className="restaurant-list-item">
@@ -82,6 +84,9 @@ export default () => {
                                 </div>
                             </div>
                         ))}
+                    <div className="mt-2">
+                        <Button onClick={() => navigate(logoutPath)}>Log Out</Button>
+                    </div>
                 </div>
             </PageWrapper>
         </>

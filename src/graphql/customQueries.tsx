@@ -20,48 +20,13 @@ export enum ERegisterType {
     KIOSK = "KIOSK",
     POS = "POS",
     ONLINE = "ONLINE",
+    KDS = "KDS",
 }
 
 export enum ERegisterPrinterType {
     BLUETOOTH = "BLUETOOTH",
     WIFI = "WIFI",
     USB = "USB",
-}
-
-export const LIST_RESTAURANTS = gql`
-    query ListRestaurants {
-        listRestaurants(limit: 1000) {
-            items {
-                id
-                name
-                description
-                verified
-                restaurantManagerId
-                users {
-                    items {
-                        user {
-                            id
-                        }
-                    }
-                }
-            }
-        }
-    }
-`;
-
-export interface ILIST_RESTAURANTS {
-    id: string;
-    name: string;
-    description: string;
-    verified: boolean;
-    restaurantManagerId: string;
-    users: {
-        items: {
-            user: {
-                id: string;
-            };
-        }[];
-    };
 }
 
 export const GET_USER = gql`
@@ -72,10 +37,20 @@ export const GET_USER = gql`
             firstName
             lastName
             email
-            restaurants(limit: 50) {
+            userRestaurants(limit: 1000) {
+                items {
+                    restaurant {
+                        id
+                        name
+                        verified
+                    }
+                }
+            }
+            restaurants(limit: 1000) {
                 items {
                     id
                     name
+                    verified
                     advertisements {
                         items {
                             id
@@ -167,6 +142,14 @@ export interface IGET_USER {
     firstName: string;
     lastName: string;
     email: string;
+    restaurants: { items: IGET_USER_RESTAURANT[] } | null;
+    userRestaurants: { items: { restaurant: IGET_USER_RESTAURANT | null }[] } | null;
+}
+
+export interface IGET_USER_RESTAURANT {
+    id: string;
+    name: string;
+    verified: boolean;
 }
 
 export interface IGET_USER_REGISTER_PRINTER {

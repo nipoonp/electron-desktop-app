@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { toast } from "../../tabin/components/toast";
+import { useAuth } from "../../context/auth-context";
 import { useRegister } from "../../context/register-context";
 import { useNavigate } from "react-router-dom";
-import { beginOrderPath } from "../main";
+import { beginOrderPath, logoutPath } from "../main";
 import { useRestaurant } from "../../context/restaurant-context";
+import { ERegisterType } from "../../graphql/customQueries";
 import { FullScreenSpinner } from "../../tabin/components/fullScreenSpinner";
 import { Button } from "../../tabin/components/button";
 import { PageWrapper } from "../../tabin/components/pageWrapper";
@@ -12,6 +14,8 @@ import "./registerList.scss";
 
 export default () => {
     const navigate = useNavigate();
+    const { isSales, isSupport } = useAuth();
+    const isTabinUser = isSales || isSupport;
     const { restaurant } = useRestaurant();
     const { register, connectRegister, disconnectRegister } = useRegister();
     const [showFullScreenSpinner, setShowFullScreenSpinner] = useState(false);
@@ -49,37 +53,31 @@ export default () => {
             <PageWrapper>
                 {showFullScreenSpinner && <FullScreenSpinner show={true} />}
                 <div className="register-list">
-                    <div className="h2 mb-6">Select a register to use</div>
-                    {restaurant.registers.items.map((reg, index) => (
-                        <>
-                            {index != 0 && <div className="separator-4"></div>}
-                            <div className="register-list-item">
-                                <div>{reg.name}</div>
-                                {register && register.id == reg.id ? (
-                                    <>
-                                        <Button
-                                            onClick={() => {
-                                                onDisconnect(reg.id);
-                                            }}
-                                        >
-                                            Disconnect
-                                        </Button>
-                                    </>
-                                ) : (
-                                    <>
-                                        <Button
-                                            disabled={reg.active}
-                                            onClick={() => {
-                                                onConnect(reg.id);
-                                            }}
-                                        >
-                                            {reg.active ? "Unavailable" : "Use"}
-                                        </Button>
-                                    </>
-                                )}
-                            </div>
-                        </>
-                    ))}
+                    <div className="h2 mb-6">Select a register to use{isTabinUser && " (logged in as Tabin user)"}</div>
+                    {restaurant.registers.items
+                        .filter((reg) => reg.type === ERegisterType.POS || reg.type === ERegisterType.KIOSK)
+                        .map((reg, index) => {
+                            const unavailable = !isTabinUser && reg.active;
+
+                            return (
+                                <Fragment key={reg.id}>
+                                    {index !== 0 && <div className="separator-4" />}
+                                    <div className="register-list-item">
+                                        <div>{reg.name}</div>
+                                        {register?.id === reg.id ? (
+                                            <Button onClick={() => onDisconnect(reg.id)}>Disconnect</Button>
+                                        ) : (
+                                            <Button disabled={unavailable} onClick={() => onConnect(reg.id)}>
+                                                {unavailable ? "Unavailable" : "Use"}
+                                            </Button>
+                                        )}
+                                    </div>
+                                </Fragment>
+                            );
+                        })}
+                    <div className="mt-2">
+                        <Button onClick={() => navigate(logoutPath)}>Log Out</Button>
+                    </div>
                 </div>
             </PageWrapper>
         </>
