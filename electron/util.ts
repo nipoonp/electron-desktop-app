@@ -9,7 +9,7 @@ import {
     IPrintSalesDataInput,
     EOrderStatus,
 } from "./model";
-import usbPrinter from "@thiagoelg/node-printer";
+import * as usbPrinter from "@lastapp/node-printer";
 import { format } from "date-fns";
 
 export const taxRate = 0.15;
