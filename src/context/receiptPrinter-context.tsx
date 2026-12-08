@@ -1,7 +1,10 @@
 import axios from "axios";
+import { useLazyQuery, useMutation } from "@apollo/client";
 import { format } from "date-fns";
 import { useEffect, createContext, useContext } from "react";
 import { IGET_RESTAURANT_ORDER_FRAGMENT } from "../graphql/customFragments";
+import { UPDATE_ORDER_PRINTED_QUANTITIES } from "../graphql/customMutations";
+import { GET_ORDER } from "../graphql/customQueries";
 import { useGetRestaurantOnlineOrdersByBeginWithPlacedAtLazyQuery } from "../hooks/useGetRestaurantOnlineOrdersByBeginWithPlacedAtLazyQuery";
 import {
     IPrintReceiptDataOutput,
@@ -13,7 +16,15 @@ import {
     IPrintNoSaleReceiptDataInput,
 } from "../model/model";
 import { toast } from "../tabin/components/toast";
-import { convertProductTypesForPrint, filterPrintProducts, toLocalISOString } from "../util/util";
+import {
+    convertProductTypesForPrint,
+    filterPrintProducts,
+    getProductQuantities,
+    mergeProductQuantities,
+    printedQuantitiesListToMap,
+    printedQuantitiesToList,
+    toLocalISOString,
+} from "../util/util";
 import { useErrorLogging } from "./errorLogging-context";
 import { useRegister } from "./register-context";
 import { useRestaurant } from "./restaurant-context";
@@ -55,6 +66,8 @@ const ReceiptPrinterProvider = (props: { children: React.ReactNode }) => {
     const { register, setIsShownNewOnlineOrderReceivedModal, setNewOnlineOrderInfo } = useRegister();
     const { logError } = useErrorLogging();
     const { checkParentView, sendParentAsync } = useElectron();
+    const [getOrder] = useLazyQuery(GET_ORDER, { fetchPolicy: "network-only" });
+    const [updateOrderPrintedQuantities] = useMutation(UPDATE_ORDER_PRINTED_QUANTITIES);
 
     const { getRestaurantOnlineOrdersByBeginWithPlacedAt } = useGetRestaurantOnlineOrdersByBeginWithPlacedAtLazyQuery(); //Skip the first iteration. Get new orders from refetch.
     // const { getRestaurantOrdersByBetweenPlacedAt } = useGetRestaurantOrdersByBetweenPlacedAtLazyQuery(); //Skip the first iteration. Get new orders from refetch.
@@ -103,18 +116,23 @@ const ReceiptPrinterProvider = (props: { children: React.ReactNode }) => {
                 const mergedOrderIds = new Set(newOrders.map((order) => order.orderMergeId).filter(Boolean));
 
                 const ordersToPrint = newOrders.filter(
-                    (order) =>
-                        !mergedOrderIds.has(order.id) && (order.onlineOrder || order.thirdPartyIntegrationResult?.platform === "DELIVERECTPOS"),
+                    (order) => !mergedOrderIds.has(order.id) && (order.onlineOrder || order.thirdPartyIntegrationResult?.platform === "DELIVERECTPOS"),
                 );
 
                 for (var i = 0; i < ordersToPrint.length; i++) {
                     const order = ordersToPrint[i];
 
-                    if (printedOrders[order.id] !== undefined) continue;
+                    const previousPrint = printedOrders[order.id];
+                    const alreadyPrinted = previousPrint !== undefined;
+                    const shouldTrackKitchenPrints = order.onlineOrder && !order.paid && !order.parkedAt;
+                    // Backfill online orders printed by this terminal before quantities were tracked.
+                    if (alreadyPrinted && (!previousPrint || !shouldTrackKitchenPrints || order.printedQuantities?.length)) continue;
 
                     if (order.status === "CANCELLED" || order.status === "REFUNDED") continue;
 
                     if (order.cancellationReason?.includes("ONLINE_PAYMENT_FAILED")) continue;
+
+                    const kitchenQuantities: Record<string, number> = {};
 
                     for (var j = 0; j < register.printers.items.length; j++) {
                         const printer = register.printers.items[j];
@@ -124,6 +142,13 @@ const ReceiptPrinterProvider = (props: { children: React.ReactNode }) => {
                         const productsToPrint = filterPrintProducts(order.products, printer);
 
                         if (productsToPrint.length === 0) continue;
+
+                        const trackPrinter = shouldTrackKitchenPrints && (printer.kitchenPrinter || printer.kitchenPrinterSmall || printer.kitchenPrinterLarge);
+
+                        if (alreadyPrinted) {
+                            if (trackPrinter) mergeProductQuantities(kitchenQuantities, getProductQuantities(productsToPrint), "max");
+                            continue;
+                        }
 
                         showOnlineOrderPromot = true;
                         newOrderInfoList.push({
@@ -136,7 +161,7 @@ const ReceiptPrinterProvider = (props: { children: React.ReactNode }) => {
                             orderScheduledAt: order.orderScheduledAt,
                         });
 
-                        await printReceipt({
+                        const printResult = await printReceipt({
                             orderId: order.id,
                             country: order.country,
                             futureOrder: false,
@@ -200,9 +225,33 @@ const ReceiptPrinterProvider = (props: { children: React.ReactNode }) => {
                             preparationTimeInMinutes: restaurant.preparationTimeInMinutes,
                             enableLoyalty: restaurant.enableLoyalty,
                         });
+
+                        if (trackPrinter && printResult) mergeProductQuantities(kitchenQuantities, getProductQuantities(productsToPrint), "max");
                     }
 
-                    printedOrders[order.id] = true;
+                    const hasKitchenQuantities = Object.keys(kitchenQuantities).length > 0;
+                    printedOrders[order.id] = !shouldTrackKitchenPrints || hasKitchenQuantities;
+
+                    if (!hasKitchenQuantities) continue;
+
+                    localStorage.setItem("printedOnlineOrders", JSON.stringify(printedOrders));
+
+                    try {
+                        const { data } = await getOrder({ variables: { id: order.id } });
+                        const latestOrder: IGET_RESTAURANT_ORDER_FRAGMENT | null = data?.getOrder;
+
+                        if (!latestOrder || latestOrder.paid || latestOrder.parkedAt) continue;
+
+                        const printedQuantities = printedQuantitiesListToMap(latestOrder.printedQuantities);
+
+                        mergeProductQuantities(printedQuantities, kitchenQuantities, "max");
+
+                        await updateOrderPrintedQuantities({
+                            variables: { orderId: order.id, printedQuantities: printedQuantitiesToList(printedQuantities) },
+                        });
+                    } catch (error) {
+                        console.error("Unable to save online order kitchen print quantities", error);
+                    }
                 }
 
                 if (showOnlineOrderPromot) {
@@ -270,6 +319,7 @@ const ReceiptPrinterProvider = (props: { children: React.ReactNode }) => {
                     //We are retrying and the retry was successful, remove order from failedPrintQueue
                     removeSuccessPrintFromFailedPrintQueue(result);
                 }
+                return result;
             } catch (e) {
                 console.error(e);
                 toast.error("There was an error printing your order");

@@ -1062,6 +1062,22 @@ export const getOrderLineSignature = (product: IGET_RESTAURANT_ORDER_PRODUCT_FRA
     return `${product.id}|${product.notes ?? ""}|${modifierSig}`;
 };
 
+export const getProductQuantities = (products: IGET_RESTAURANT_ORDER_FRAGMENT["products"]) =>
+    (products || []).reduce(
+        (productQuantities, product) => {
+            const key = getOrderLineSignature(product);
+            productQuantities[key] = (productQuantities[key] || 0) + product.quantity;
+            return productQuantities;
+        },
+        {} as Record<string, number>,
+    );
+
+export const mergeProductQuantities = (target: Record<string, number>, source: Record<string, number>, strategy: "add" | "max") => {
+    Object.entries(source).forEach(([lineKey, quantity]) => {
+        target[lineKey] = strategy === "add" ? (target[lineKey] || 0) + quantity : Math.max(target[lineKey] || 0, quantity);
+    });
+};
+
 export const printedQuantitiesToList = (map: Record<string, number>): { lineKey: string; quantity: number }[] =>
     Object.entries(map)
         .filter(([, qty]) => qty > 0)

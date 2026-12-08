@@ -12,8 +12,10 @@ import {
     getCartProductUnitTotalPrice,
     getOrderLineSignature,
     getOrderNumber,
+    getProductQuantities,
     isItemSoldOut,
     isProductQuantityAvailable,
+    mergeProductQuantities,
     printedQuantitiesListToMap,
     printedQuantitiesToList,
     toLocalISOString,
@@ -140,25 +142,6 @@ type AvailabilityProductIndex = {
 type AvailabilityCategoryIndex = {
     category: IGET_RESTAURANT_AVAILABILITY_CATEGORY;
     productsById: Map<string, AvailabilityProductIndex>;
-};
-
-// Builds a lineKey -> quantity map from order products.
-export const getProductQuantities = (products: IGET_RESTAURANT_ORDER_FRAGMENT["products"]) =>
-    (products || []).reduce(
-        (productQuantities, product) => {
-            const key = getOrderLineSignature(product);
-            productQuantities[key] = (productQuantities[key] || 0) + product.quantity;
-
-            return productQuantities;
-        },
-        {} as Record<string, number>,
-    );
-
-// Merges product quantities into a target map using add or max strategy.
-export const mergeProductQuantities = (target: Record<string, number>, source: Record<string, number>, strategy: "add" | "max") => {
-    Object.entries(source).forEach(([productId, quantity]) => {
-        target[productId] = strategy === "add" ? (target[productId] || 0) + quantity : Math.max(target[productId] || 0, quantity);
-    });
 };
 
 // Returns only quantities that have not been sent to kitchen yet.
