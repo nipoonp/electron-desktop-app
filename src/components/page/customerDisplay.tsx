@@ -46,8 +46,9 @@ export default () => {
     }, []);
 
     useEffect(() => {
-        if (orderSummaryRef.current) {
-            orderSummaryRef.current.scrollTop = orderSummaryRef.current.scrollHeight;
+        const orderSummary = orderSummaryRef.current;
+        if (orderSummary && orderSummary.scrollHeight > orderSummary.clientHeight) {
+            orderSummary.scrollTo({ top: orderSummary.scrollHeight, behavior: "smooth" });
         }
     }, [products]);
 
@@ -70,12 +71,12 @@ export default () => {
     );
 
     return (
-        <div className="p-4">
-            <div className="customer-display-order-header">
+        <div className="customer-display">
+            <div className="customer-display-order-header pt-4 pl-4 pr-4">
                 <div className="h1 mb-4">Your Order</div>
                 {orderType && <div className="h2">{orderType}</div>}
             </div>
-            <div className="customer-display-order-summary-wrapper" ref={orderSummaryRef}>
+            <div className="customer-display-order-summary-wrapper ml-4 mr-4 mb-2" ref={orderSummaryRef}>
                 <OrderSummary
                     products={products || []}
                     onEditProduct={() => {}}
