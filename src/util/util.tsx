@@ -59,7 +59,9 @@ export const getLoyaltyQualifyingPoints = (loyalty: IGET_RESTAURANT_LOYALTY, his
     const days = loyalty.pointsExpiryDays || 0;
     const since = days > 0 ? now - days * 86400000 : -Infinity;
     return history.reduce((points, entry) => {
-        if (entry.loyaltyId !== loyalty.id || entry.action !== "EARN" || !entry.orderId || entry.orderId.startsWith("MANUAL_ADJUSTMENT_")) return points;
+        // Histories returned by get-loyalty-points are already scoped to the loyalty group.
+        if (!loyalty.loyaltyGroupId && entry.loyaltyId !== loyalty.id) return points;
+        if (entry.action !== "EARN" || !entry.orderId || entry.orderId.startsWith("MANUAL_ADJUSTMENT_")) return points;
         const earnedAt = Date.parse(entry.createdAt);
         return earnedAt > since && earnedAt <= now ? points + Math.max(0, entry.points || 0) : points;
     }, 0);

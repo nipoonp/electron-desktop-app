@@ -106,7 +106,7 @@ export const LoyaltyDetails = () => {
                                             </div>
                                             <div className="text-right">
                                                 <div className="h3">{progress?.qualifyingPoints?.toLocaleString()} points</div>
-                                                <div className="text-grey mt-1">Qualifying points earned</div>
+                                                <div className="text-grey mt-1">{loyalty.loyaltyGroupId ? "Group qualifying points" : "Qualifying points earned"}</div>
                                             </div>
                                         </div>
                                         <LoyaltyTierProgress status={status} />
@@ -123,7 +123,7 @@ export const LoyaltyDetails = () => {
                                     ))}
                                 </div>
                                 <div className="text-grey mt-2">
-                                    {loyalty.pointsExpiryDays ? `Points earned in the last ${loyalty.pointsExpiryDays} days count towards your tier.` : "All points earned count towards your tier."} Tier bonuses apply from your next order.
+                                    Points earned{loyalty.loyaltyGroupId ? " across the loyalty group" : ""}{loyalty.pointsExpiryDays ? ` in the last ${loyalty.pointsExpiryDays} days` : " over your lifetime"} count towards your tier. Tier bonuses apply from your next order.
                                 </div>
                             </div>
                         )}
