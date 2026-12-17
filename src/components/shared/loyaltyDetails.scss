@@ -1,0 +1,155 @@
+.button.loyalty-button {
+    border: 1px solid #ffffff;
+    border-radius: 200px;
+    white-space: nowrap;
+
+    &:not(.disabled) {
+        background-color: #000000;
+    }
+}
+
+.loyalty-details {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+
+    .loyalty-programme {
+        display: flex;
+        flex-wrap: wrap;
+        column-gap: 16px;
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        border-radius: 10px;
+        background-color: #000000;
+        color: #ffffff;
+    }
+
+    .loyalty-programme-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px 16px;
+    }
+
+    .loyalty-programme > .loyalty-programme-heading {
+        width: 100%;
+    }
+
+    .loyalty-programme-section {
+        flex: 1 1 320px;
+        min-width: 0;
+        border-top: 1px solid rgba(255, 255, 255, 0.3);
+    }
+
+    .loyalty-rewards-section {
+        flex-basis: 360px;
+    }
+
+    .loyalty-tiers-section {
+        flex-basis: 100%;
+    }
+
+    .loyalty-detail-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+
+        & + .loyalty-detail-row {
+            border-top: 1px solid rgba(255, 255, 255, 0.15);
+        }
+    }
+
+    .loyalty-detail-value {
+        flex-shrink: 0;
+    }
+
+    .loyalty-tier-summary {
+        border-bottom: 1px solid rgba(255, 255, 255, 0.3);
+    }
+
+    .loyalty-tiers {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+
+        .loyalty-tier {
+            flex: 1 1 136px;
+            min-width: 0;
+            border-left: 1px solid rgba(255, 255, 255, 0.3);
+        }
+    }
+}
+
+.loyalty-tier-progress {
+    overflow-x: auto;
+
+    .loyalty-progress-scale {
+        position: relative;
+        padding: 4px 0 38px;
+    }
+
+    .loyalty-progress-track {
+        height: 8px;
+        border-radius: 4px;
+        overflow: hidden;
+        background-color: rgba(255, 255, 255, 0.25);
+    }
+
+    .loyalty-progress-fill {
+        height: 100%;
+        border-radius: 4px;
+        background-color: #ffffff;
+    }
+
+    .loyalty-milestone {
+        position: absolute;
+        top: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        transform: translateX(-50%);
+
+        &.milestone-start {
+            transform: none;
+            align-items: flex-start;
+            text-align: left;
+        }
+
+        &.milestone-end {
+            transform: translateX(-100%);
+            align-items: flex-end;
+            text-align: right;
+        }
+    }
+
+    .loyalty-milestone-tick {
+        height: 16px;
+        width: 1px;
+        background-color: #ffffff;
+    }
+
+    .loyalty-milestone-label {
+        max-width: 96px;
+        overflow: hidden;
+
+        div {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+    }
+}
+
+@media (max-width: 600px) {
+    .loyalty-details {
+        .loyalty-detail-row {
+            gap: 8px;
+        }
+
+        .loyalty-detail-value {
+            flex-shrink: 1;
+        }
+    }
+}

@@ -6,6 +6,8 @@ import {
     EOrderType,
     ERegisterType,
     IGET_RESTAURANT_PROMOTION,
+    IGET_RESTAURANT_LOYALTY,
+    ILoyaltyRewardPromotion,
     IGET_RESTAURANT_PROMOTION_DISCOUNT,
     IGET_RESTAURANT_PROMOTION_ITEMS,
     IGET_RESTAURANT_ITEM_AVAILABILITY_HOURS,
@@ -27,6 +29,7 @@ import {
     ICartModifierGroup,
     ICartProduct,
     ICartPromotion,
+    ILoyaltyHistoryEntry,
 } from "../model/model";
 
 export const taxRates = {
@@ -48,6 +51,30 @@ export const convertCentsToDollars = (price: number) => (price / 100).toFixed(2)
 export const convertCentsToDollarsReturnFloat = (price: number) => parseFloat((price / 100).toFixed(2));
 
 export const getDollarString = (price: number) => `$${convertCentsToDollars(price)}`;
+
+export const getLoyaltyPointsString = (points: number) => `${points.toLocaleString()} ${points === 1 ? "point" : "points"}`;
+
+export const getLoyaltyQualifyingPoints = (loyalty: IGET_RESTAURANT_LOYALTY, history: ILoyaltyHistoryEntry[]) => {
+    const now = Date.now();
+    const days = loyalty.pointsExpiryDays || 0;
+    const since = days > 0 ? now - days * 86400000 : -Infinity;
+    return history.reduce((points, entry) => {
+        if (entry.loyaltyId !== loyalty.id || entry.action !== "EARN" || !entry.orderId || entry.orderId.startsWith("MANUAL_ADJUSTMENT_")) return points;
+        const earnedAt = Date.parse(entry.createdAt);
+        return earnedAt > since && earnedAt <= now ? points + Math.max(0, entry.points || 0) : points;
+    }, 0);
+};
+
+export const getLoyaltyTierStatus = (loyalty: IGET_RESTAURANT_LOYALTY, qualifyingPoints?: number) => {
+    if (!loyalty.tiers?.length || qualifyingPoints === undefined) return null;
+    const tiers = [...loyalty.tiers].sort((a, b) => a.threshold - b.threshold);
+    const currentTier = tiers.filter((tier) => tier.threshold <= qualifyingPoints).pop();
+    const nextTier = tiers.find((tier) => tier.threshold > qualifyingPoints);
+    const highestThreshold = tiers[tiers.length - 1].threshold;
+    const milestones = highestThreshold > 0 ? tiers.map((tier) => ({ ...tier, position: (100 * tier.threshold) / highestThreshold })) : [];
+    const overallProgressPercent = highestThreshold > 0 ? Math.min(100, Math.max(0, (100 * qualifyingPoints) / highestThreshold)) : 100;
+    return { currentTier, nextTier, pointsToNextTier: nextTier ? nextTier.threshold - qualifyingPoints : null, milestones, overallProgressPercent };
+};
 
 export const isVideoFile = (filename) => {
     var videoExtensions = ["mp4", "m4v", "mov", "avi", "wmv", "flv", "webm"];
@@ -413,7 +440,10 @@ export const toDataURL = (url, callback) => {
     xhr.send();
 };
 
-export const checkIfPromotionValid = (promotion: IGET_RESTAURANT_PROMOTION, registerType: ERegisterType | undefined): CheckIfPromotionValidResponse => {
+export const checkIfPromotionValid = (
+    promotion: Pick<IGET_RESTAURANT_PROMOTION, "availablePlatforms" | "startDate" | "endDate" | "availability">,
+    registerType: ERegisterType | undefined,
+): CheckIfPromotionValidResponse => {
     if (!registerType || !promotion.availablePlatforms?.includes(registerType)) return CheckIfPromotionValidResponse.INVALID_PLATFORM;
 
     const now = new Date();
@@ -425,6 +455,21 @@ export const checkIfPromotionValid = (promotion: IGET_RESTAURANT_PROMOTION, regi
     if (!isAvailable) return CheckIfPromotionValidResponse.UNAVAILABLE;
 
     return CheckIfPromotionValidResponse.VALID;
+};
+
+export const getLoyaltyRewards = (
+    loyalty: IGET_RESTAURANT_LOYALTY,
+    promotions: Record<string, ILoyaltyRewardPromotion>,
+    registerType: ERegisterType | undefined,
+) => {
+    return (loyalty.rewards ?? []).flatMap((reward) => {
+        if (!reward?.promotionId || !Number.isFinite(reward.points) || reward.points <= 0) return [];
+        const promotion = promotions[reward.promotionId];
+        if (!promotion) return [];
+        const status = checkIfPromotionValid(promotion, registerType);
+        if (status === CheckIfPromotionValidResponse.INVALID_PLATFORM) return [];
+        return [{ promotion, points: reward.points, available: !!promotion.code && status === CheckIfPromotionValidResponse.VALID }];
+    });
 };
 
 const buildPromotionSortComparator = (applyToCheapest: boolean, applyToModifiers: boolean) => {

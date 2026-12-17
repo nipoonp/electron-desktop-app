@@ -981,6 +981,12 @@ export const GET_RESTAURANT = gql`
                     name
                     type
                     pointAmount
+                    pointsExpiryDays
+                    tiers {
+                        name
+                        threshold
+                        bonusPercent
+                    }
                     categories {
                         points
                         categoryId
@@ -1430,6 +1436,8 @@ export interface IGET_RESTAURANT_LOYALTY {
     name: string;
     type: ELoyaltyType;
     pointAmount: number;
+    pointsExpiryDays?: number | null;
+    tiers?: ILoyaltyTier[] | null;
     categories: IGET_RESTAURANT_LOYALTY_CATEGORY[];
     products: IGET_RESTAURANT_LOYALTY_PRODUCT[];
     rewards: IGET_RESTAURANT_LOYALTY_REWARD[];
@@ -1438,6 +1446,17 @@ export interface IGET_RESTAURANT_LOYALTY {
         items: IGET_RESTAURANT_LOYALTY_HISTORY[];
     };
 }
+
+export interface ILoyaltyTier {
+    name: string;
+    threshold: number;
+    bonusPercent: number;
+}
+
+export type ILoyaltyRewardPromotion = Pick<
+    IGET_RESTAURANT_PROMOTION,
+    "id" | "name" | "code" | "startDate" | "endDate" | "availability" | "availablePlatforms" | "minSpend"
+>;
 
 export interface IGET_RESTAURANT_LOYALTY_CATEGORY {
     points: number;
@@ -1734,6 +1753,35 @@ export const GET_PROMOTION_BY_ID = gql`
                         }
                     }
                 }
+            }
+        }
+    }
+`;
+
+export const GET_LOYALTY_REWARD_PROMOTIONS = gql`
+    query GetLoyaltyRewardPromotions($restaurantId: ID!, $filter: ModelPromotionFilterInput, $nextToken: String) {
+        getRestaurant(id: $restaurantId) {
+            id
+            promotions(filter: $filter, limit: 1000, nextToken: $nextToken) {
+                items {
+                    id
+                    name
+                    code
+                    startDate
+                    endDate
+                    availablePlatforms
+                    minSpend
+                    availability {
+                        monday { startTime endTime }
+                        tuesday { startTime endTime }
+                        wednesday { startTime endTime }
+                        thursday { startTime endTime }
+                        friday { startTime endTime }
+                        saturday { startTime endTime }
+                        sunday { startTime endTime }
+                    }
+                }
+                nextToken
             }
         }
     }

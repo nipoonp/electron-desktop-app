@@ -1,17 +1,60 @@
 .loyalty-wrapper {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 760px) minmax(0, 400px);
+    grid-template-rows: minmax(0, 1fr);
     align-items: center;
-    flex-direction: column;
-    margin-top: 152px;
-    margin-left: auto;
-    margin-right: auto;
-    max-width: 400px;
+    justify-content: center;
+    gap: 32px;
+    height: 100vh;
+    overflow: auto;
+    background-color: #000000;
+    color: #ffffff;
 
-    .loyalty-input {
-        width: 400px;
+    .loyalty-overview,
+    .loyalty-form {
+        min-height: 0;
+        max-height: 100%;
+        overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
     }
 
-    .loyalty-button {
+    .loyalty-form {
+        display: flex;
+        flex-direction: column;
         width: 100%;
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        border-radius: 10px;
+
+        .input {
+            color: #484848;
+        }
+    }
+}
+
+@media (max-width: 850px), (orientation: portrait) {
+    .loyalty-wrapper {
+        grid-template-columns: minmax(0, 760px);
+        grid-template-rows: minmax(0, max-content) max-content;
+        align-content: center;
+        gap: 24px;
+
+        .loyalty-form {
+            justify-self: center;
+            max-width: 480px;
+        }
+    }
+}
+
+@media (max-width: 850px) and (max-height: 750px) {
+    .loyalty-wrapper {
+        grid-template-rows: max-content max-content;
+        align-content: start;
+
+        .loyalty-overview,
+        .loyalty-form {
+            max-height: none;
+            overflow: visible;
+        }
     }
 }

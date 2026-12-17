@@ -12,6 +12,7 @@ import {
     ICartPayment,
     EPaymentMethod,
     ICustomerInformation,
+    ICustomerLoyaltyProgress,
 } from "../model/model";
 import { applyDiscountToCartProducts, checkIfPromotionValid, getOrderDiscountAmount, isOrderTypeAllowed } from "../util/util";
 import { useRestaurant } from "./restaurant-context";
@@ -26,7 +27,7 @@ const initialCovers = null;
 const initialTableNumber = null;
 const initialBuzzerNumber = null;
 const initialCustomerInformation = null;
-const initialCustomerLoyaltyPoints = null;
+const initialCustomerLoyalty: { points: number | null; progress: ICustomerLoyaltyProgress } = { points: null, progress: {} };
 const initialProducts = null;
 const initialNotes = "";
 const initialCartCategoryQuantitiesById = {};
@@ -69,7 +70,8 @@ type ContextProps = {
     customerInformation: ICustomerInformation | null;
     setCustomerInformation: (customerInformation: ICustomerInformation | null) => void;
     customerLoyaltyPoints: number | null;
-    setCustomerLoyaltyPoints: (customerLoyaltyPoints: number | null) => void;
+    customerLoyaltyProgress: ICustomerLoyaltyProgress;
+    setCustomerLoyaltyPoints: (customerLoyaltyPoints: number | null, progress?: ICustomerLoyaltyProgress) => void;
     products: ICartProduct[] | null;
     cartProductQuantitiesById: ICartItemQuantitiesById;
     cartModifierQuantitiesById: ICartItemQuantitiesById;
@@ -126,7 +128,8 @@ const CartContext = createContext<ContextProps>({
     setBuzzerNumber: () => {},
     customerInformation: initialCustomerInformation,
     setCustomerInformation: () => {},
-    customerLoyaltyPoints: initialCustomerLoyaltyPoints,
+    customerLoyaltyPoints: initialCustomerLoyalty.points,
+    customerLoyaltyProgress: initialCustomerLoyalty.progress,
     setCustomerLoyaltyPoints: () => {},
     products: initialProducts,
     cartProductQuantitiesById: {},
@@ -177,7 +180,7 @@ const CartProvider = (props: { children: React.ReactNode }) => {
     const [tableNumber, _setTableNumber] = useState<string | null>(initialTableNumber);
     const [buzzerNumber, _setBuzzerNumber] = useState<string | null>(initialBuzzerNumber);
     const [customerInformation, _setCustomerInformation] = useState<ICustomerInformation | null>(initialCustomerInformation);
-    const [customerLoyaltyPoints, _setCustomerLoyaltyPoints] = useState<number | null>(initialCustomerLoyaltyPoints);
+    const [customerLoyalty, _setCustomerLoyalty] = useState(initialCustomerLoyalty);
     const [products, _setProducts] = useState<ICartProduct[] | null>(initialProducts);
     const [notes, _setNotes] = useState<string>(initialNotes);
     const [total, _setTotal] = useState<number>(initialTotal);
@@ -570,8 +573,8 @@ const CartProvider = (props: { children: React.ReactNode }) => {
         _setCustomerInformation(customerInformation);
     };
 
-    const setCustomerLoyaltyPoints = (customerLoyaltyPoints: number | null) => {
-        _setCustomerLoyaltyPoints(customerLoyaltyPoints);
+    const setCustomerLoyaltyPoints = (points: number | null, progress: ICustomerLoyaltyProgress = initialCustomerLoyalty.progress) => {
+        _setCustomerLoyalty(points === null ? initialCustomerLoyalty : { points, progress });
     };
 
     const setProducts = (newProducts: ICartProduct[]) => {
@@ -712,7 +715,7 @@ const CartProvider = (props: { children: React.ReactNode }) => {
         _setTableNumber(initialTableNumber);
         _setBuzzerNumber(initialBuzzerNumber);
         _setCustomerInformation(initialCustomerInformation);
-        _setCustomerLoyaltyPoints(initialCustomerLoyaltyPoints);
+        _setCustomerLoyalty(initialCustomerLoyalty);
         _setProducts(initialProducts);
         _setNotes(initialNotes);
         _setCartCategoryQuantitiesById(initialCartCategoryQuantitiesById);
@@ -753,7 +756,8 @@ const CartProvider = (props: { children: React.ReactNode }) => {
                 setBuzzerNumber: setBuzzerNumber,
                 customerInformation: customerInformation,
                 setCustomerInformation: setCustomerInformation,
-                customerLoyaltyPoints: customerLoyaltyPoints,
+                customerLoyaltyPoints: customerLoyalty.points,
+                customerLoyaltyProgress: customerLoyalty.progress,
                 setCustomerLoyaltyPoints: setCustomerLoyaltyPoints,
                 products: products,
                 cartProductQuantitiesById: cartProductQuantitiesById,

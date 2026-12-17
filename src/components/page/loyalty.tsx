@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { useState } from "react";
 import axios from "axios";
 import { Button } from "../../tabin/components/button";
@@ -7,10 +7,13 @@ import { useRestaurant } from "../../context/restaurant-context";
 import { useCart } from "../../context/cart-context";
 import { IGET_RESTAURANT_LOYALTY } from "../../graphql/customQueries";
 import "./loyalty.scss";
-import { restaurantPath } from "../main";
+import { checkoutPath, restaurantPath } from "../main";
 import { toast } from "../../tabin/components/toast";
 import * as yup from "yup";
 import { getGetLoyaltyPointsEndpoint } from "../../private/aws-custom";
+import { ICustomerLoyaltyProgress, ILoyaltyHistoryEntry } from "../../model/model";
+import { getLoyaltyQualifyingPoints } from "../../util/util";
+import { LoyaltyDetails } from "../shared/loyaltyDetails";
 
 interface IGetLoyaltyPointsResponse {
     totalPoints: number;
@@ -18,23 +21,58 @@ interface IGetLoyaltyPointsResponse {
     firstName: string | null;
     email: string | null;
     phoneNumber: string | null;
+    loyaltyHistory?: ILoyaltyHistoryEntry[];
 }
 
-// Centralised loyalty points calculation now lives in the get-loyalty-points lambda. This just calls it.
+type ILoyaltyCustomer = IGetLoyaltyPointsResponse & { progress: ICustomerLoyaltyProgress };
+
+interface ILoyaltyFormProps {
+    onBack: () => void;
+    onContinue: (customer: ILoyaltyCustomer) => void;
+}
+
 const fetchLoyaltyPoints = async (params: {
-    loyaltyGroupId?: string | null;
+    loyalties: IGET_RESTAURANT_LOYALTY[];
     email?: string | null;
     phoneNumber?: string | null;
-}): Promise<IGetLoyaltyPointsResponse> => {
-    const response = await axios.get(getGetLoyaltyPointsEndpoint(), {
-        params: {
-            loyaltyGroupId: params.loyaltyGroupId || undefined,
-            email: params.email || undefined,
-            phoneNumber: params.phoneNumber || undefined,
-        },
-    });
+}): Promise<ILoyaltyCustomer> => {
+    const groups = Array.from(new Set(params.loyalties.map((loyalty) => loyalty.loyaltyGroupId || null)));
+    const primaryGroup = groups[0] ?? null;
+    const loadGroup = async (groupId: string | null): Promise<IGetLoyaltyPointsResponse> => {
+        const includeLoyaltyHistory = params.loyalties.some((loyalty) => (loyalty.loyaltyGroupId || null) === groupId && loyalty.tiers?.length);
+        const response = await axios.get(getGetLoyaltyPointsEndpoint(), {
+            params: {
+                loyaltyGroupId: groupId || undefined,
+                email: params.email || undefined,
+                phoneNumber: params.phoneNumber || undefined,
+                includeLoyaltyHistory: includeLoyaltyHistory || undefined,
+            },
+        });
+        return response.data;
+    };
 
-    return response.data;
+    const primary = await loadGroup(primaryGroup);
+    const progress: ICustomerLoyaltyProgress = {};
+    if (!primary.loyaltyUserId) return { ...primary, progress };
+
+    const groupResults = new Map([[primaryGroup, primary]]);
+    await Promise.all(groups.slice(1).map(async (groupId) => {
+        try {
+            const result = await loadGroup(groupId);
+            if (result.loyaltyUserId === primary.loyaltyUserId) groupResults.set(groupId, result);
+        } catch (error) {
+            console.error("Error fetching loyalty programme:", error);
+        }
+    }));
+    for (const loyalty of params.loyalties) {
+        const result = groupResults.get(loyalty.loyaltyGroupId || null);
+        if (!result) continue;
+        progress[loyalty.id] = {
+            points: result.totalPoints,
+            qualifyingPoints: result.loyaltyHistory ? getLoyaltyQualifyingPoints(loyalty, result.loyaltyHistory) : undefined,
+        };
+    }
+    return { ...primary, progress };
 };
 
 enum LoyaltyPageState {
@@ -52,121 +90,127 @@ const mobileNumberSchema = yup
 
 export default () => {
     const { restaurant } = useRestaurant();
+    const { setCustomerLoyaltyPoints, setCustomerInformation } = useCart();
     const navigate = useNavigate();
+    const location = useLocation();
     const [state, setState] = useState<LoyaltyPageState>(LoyaltyPageState.Index);
 
     if (!restaurant) return <div>This user has not selected any restaurant</div>;
 
-    const handleStateChange = (newState: LoyaltyPageState) => setState(newState);
-    const onSkip = () => navigate(`${restaurantPath}/${restaurant.id}`);
+    const returnPath = location.state?.returnTo === checkoutPath ? checkoutPath : `${restaurantPath}/${restaurant.id}`;
+    const onBack = () => setState(LoyaltyPageState.Index);
+    const onContinue = (customer: ILoyaltyCustomer) => {
+        setCustomerLoyaltyPoints(customer.totalPoints, customer.progress);
+        setCustomerInformation({
+            firstName: customer.firstName || "",
+            email: customer.email || "",
+            phoneNumber: customer.phoneNumber || "",
+            signatureBase64: "",
+            customFields: [],
+        });
+        navigate(returnPath);
+    };
 
     return (
-        <>
-            {state === LoyaltyPageState.Index && (
-                <LoyaltyIndex
-                    loyalty={restaurant.loyalties.items[0]}
-                    onLogin={() => handleStateChange(LoyaltyPageState.Login)}
-                    onJoinNow={() => handleStateChange(LoyaltyPageState.JoinNow)}
-                    onSkip={onSkip}
-                />
-            )}
-            {state === LoyaltyPageState.Login && <LoyaltyLogin onBack={() => handleStateChange(LoyaltyPageState.Index)} restaurantId={restaurant.id} />}
-            {state === LoyaltyPageState.JoinNow && <LoyaltyJoinNow onBack={() => handleStateChange(LoyaltyPageState.Index)} restaurantId={restaurant.id} />}
-        </>
+        <div className="loyalty-wrapper p-3">
+            <div className="loyalty-overview">
+                <div className="h1 mb-2">Earn points and enjoy rewards!</div>
+                <LoyaltyDetails />
+            </div>
+            <div className="loyalty-form p-3">
+                {state === LoyaltyPageState.Index && (
+                    <LoyaltyIndex
+                        onLogin={() => setState(LoyaltyPageState.Login)}
+                        onJoinNow={() => setState(LoyaltyPageState.JoinNow)}
+                        onSkip={() => navigate(returnPath)}
+                    />
+                )}
+                {state === LoyaltyPageState.Login && <LoyaltyLogin onBack={onBack} onContinue={onContinue} />}
+                {state === LoyaltyPageState.JoinNow && <LoyaltyJoinNow onBack={onBack} onContinue={onContinue} />}
+            </div>
+        </div>
     );
 };
 
-const LoyaltyIndex = (props: { loyalty: IGET_RESTAURANT_LOYALTY; onLogin: () => void; onJoinNow: () => void; onSkip: () => void }) => (
-    <div className="loyalty-wrapper">
-        <div className="h2 mb-6 text-center">Don't miss out our sweet rewards!</div>
-        <div className="h2 mb-6">{props.loyalty.name}</div>
+const LoyaltyIndex = (props: { onLogin: () => void; onJoinNow: () => void; onSkip: () => void }) => (
+    <>
+        <div className="h2 mb-3 text-center">Join our rewards programme</div>
         <Button className="loyalty-button mb-2 large" onClick={props.onLogin}>
             Login
         </Button>
         <Button className="loyalty-button mb-2 large" onClick={props.onJoinNow}>
             Join Now
         </Button>
-        <Button className="loyalty-button mb-2 large" onClick={props.onSkip}>
+        <Button className="loyalty-button large" onClick={props.onSkip}>
             Skip
         </Button>
-    </div>
+    </>
 );
 
-const LoyaltyLogin = (props: { onBack: () => void; restaurantId: string }) => {
-    const { setCustomerLoyaltyPoints, setCustomerInformation } = useCart();
+const LoyaltyLogin = (props: ILoyaltyFormProps) => {
     const { restaurant } = useRestaurant();
-    const navigate = useNavigate();
     const [rewardsIdentifier, setRewardsIdentifier] = useState("");
     const [rewardsIdentifierError, setRewardsIdentifierError] = useState("");
+    const [loading, setLoading] = useState(false);
 
     if (!restaurant) return <div>Restaurant not found</div>;
 
     const onChangeRewardsIdentifier = (event: React.ChangeEvent<HTMLInputElement>) => setRewardsIdentifier(event.target.value.toLocaleLowerCase());
 
     const onLogin = async () => {
+        if (loading) return;
+        if (!rewardsIdentifier) {
+            setRewardsIdentifierError("Required");
+            return;
+        }
+
+        setLoading(true);
         try {
-            if (!rewardsIdentifier) {
-                setRewardsIdentifierError("Required");
-                return;
-            }
-
-            const loyaltyGroupId = restaurant.loyalties.items.length > 0 ? restaurant.loyalties.items[0].loyaltyGroupId : null;
-
             // The identifier can be either an email or a mobile number; the endpoint searches both.
             const result = await fetchLoyaltyPoints({
-                loyaltyGroupId,
+                loyalties: restaurant.loyalties.items,
                 email: rewardsIdentifier,
                 phoneNumber: rewardsIdentifier,
             });
 
-            console.log("loyaltyPoints", result);
-
             if (result.loyaltyUserId) {
-                setCustomerLoyaltyPoints(result.totalPoints);
-                setCustomerInformation({
-                    firstName: result.firstName || "",
-                    email: result.email || "",
-                    phoneNumber: result.phoneNumber || "",
-                    signatureBase64: "",
-                    customFields: [],
-                });
-                navigate(`${restaurantPath}/${props.restaurantId}`);
+                props.onContinue(result);
             } else {
                 setRewardsIdentifierError("Could not find a loyalty user with that email or mobile number.");
             }
         } catch (error) {
             console.error("Error fetching loyalty points:", error);
             setRewardsIdentifierError("Something went wrong. Please try again.");
+        } finally {
+            setLoading(false);
         }
     };
 
     return (
-        <div className="loyalty-wrapper">
-            {/* <div className="h2 mb-6">Loyalty Login</div> */}
-            <div className="h2 mb-6">Enter your mobile number or email</div>
-            <div className="mb-6">
+        <>
+            <div className="h2 mb-3 text-center">Login to rewards</div>
+            <div className="mb-3">
                 <Input
-                    className="loyalty-input"
+                    label="Mobile number or email"
                     name="Rewards Identifier"
-                    placeholder="02123456789 or support@tabin.co.nz"
+                    placeholder="02123456789 or name@email.com"
                     value={rewardsIdentifier}
                     onChange={onChangeRewardsIdentifier}
                     error={rewardsIdentifierError}
+                    disabled={loading}
                 />
             </div>
-            <Button className="loyalty-button mb-2 large" onClick={onLogin}>
+            <Button className="loyalty-button mb-2 large" onClick={onLogin} disabled={loading} loading={loading}>
                 Login
             </Button>
-            <Button className="loyalty-button mb-2 large" onClick={props.onBack}>
+            <Button className="loyalty-button large" onClick={props.onBack} disabled={loading}>
                 Back
             </Button>
-        </div>
+        </>
     );
 };
 
-const LoyaltyJoinNow = (props: { onBack: () => void; restaurantId: string }) => {
-    const { setCustomerLoyaltyPoints, setCustomerInformation } = useCart();
-    const navigate = useNavigate();
+const LoyaltyJoinNow = (props: ILoyaltyFormProps) => {
     const { restaurant } = useRestaurant();
 
     const [firstName, setFirstName] = useState("");
@@ -176,6 +220,7 @@ const LoyaltyJoinNow = (props: { onBack: () => void; restaurantId: string }) => 
     const [firstNameError, setFirstNameError] = useState("");
     const [emailError, setEmailError] = useState("");
     const [phoneNumberError, setPhoneNumberError] = useState("");
+    const [loading, setLoading] = useState(false);
 
     if (!restaurant) return <div>Restaurant not found</div>;
 
@@ -195,30 +240,19 @@ const LoyaltyJoinNow = (props: { onBack: () => void; restaurantId: string }) => 
     };
 
     const onJoinNow = async () => {
+        if (loading) return;
+        setLoading(true);
         try {
-            const loyaltyGroupId = restaurant.loyalties.items.length > 0 ? restaurant.loyalties.items[0].loyaltyGroupId : null;
-
             // Only look the customer up if they've entered something to search by.
             if (email || phoneNumber) {
                 const result = await fetchLoyaltyPoints({
-                    loyaltyGroupId,
+                    loyalties: restaurant.loyalties.items,
                     email: email || null,
                     phoneNumber: phoneNumber || null,
                 });
 
-                console.log("loyaltyPoints", result);
-
                 if (result.loyaltyUserId) {
-                    setCustomerLoyaltyPoints(result.totalPoints);
-                    setCustomerInformation({
-                        firstName: result.firstName || "",
-                        email: result.email || "",
-                        phoneNumber: result.phoneNumber || "",
-                        signatureBase64: "",
-                        customFields: [],
-                    });
-                    navigate(`${restaurantPath}/${props.restaurantId}`);
-
+                    props.onContinue(result);
                     toast.success("Loyalty user already exists.");
                     return;
                 }
@@ -252,50 +286,47 @@ const LoyaltyJoinNow = (props: { onBack: () => void; restaurantId: string }) => 
             }
 
             if (!invalid) {
-                setCustomerLoyaltyPoints(0);
-
-                setCustomerInformation({
-                    firstName: firstName,
-                    email: email,
-                    phoneNumber: phoneNumber,
-                    signatureBase64: "",
-                    customFields: [],
+                const progress: ICustomerLoyaltyProgress = {};
+                restaurant.loyalties.items.forEach((loyalty) => {
+                    progress[loyalty.id] = { points: 0, qualifyingPoints: 0 };
                 });
-                navigate(`${restaurantPath}/${props.restaurantId}`);
+                props.onContinue({ totalPoints: 0, loyaltyUserId: null, firstName, email, phoneNumber, progress });
             }
         } catch (error) {
             console.error("Error fetching loyalty points:", error);
+            toast.error("Something went wrong. Please try again.");
+        } finally {
+            setLoading(false);
         }
     };
 
     return (
-        <div className="loyalty-wrapper">
-            <div className="h2 mb-6">Enter customer details</div>
-            {/* <div className="h2 mt-2 mb-2">Name</div> */}
-            <div className="loyalty-input mb-2">
+        <>
+            <div className="h2 mb-3 text-center">Enter your details</div>
+            <div className="mb-2">
                 <Input
                     type="firstName"
-                    placeholder="Name"
+                    label="Name"
+                    placeholder="First name"
                     autoFocus={true}
                     onChange={onChangeFirstName}
                     value={firstName}
                     error={firstNameError ? "Required" : ""}
+                    disabled={loading}
                 />
             </div>
-            {/* <div className="h2 mt-2 mb-2">Email</div> */}
-            <div className="loyalty-input mb-2">
-                <Input type="email" placeholder="Email" onChange={onChangeEmail} value={email} error={emailError} />
+            <div className="mb-2">
+                <Input type="email" label="Email" placeholder="name@email.com" onChange={onChangeEmail} value={email} error={emailError} disabled={loading} />
             </div>
-            {/* <div className="h2 mt-2 mb-2">Phone Number</div> */}
-            <div className="loyalty-input mb-6">
-                <Input type="number" placeholder="Mobile Number" onChange={onChangePhoneNumber} value={phoneNumber} error={phoneNumberError} />
+            <div className="mb-3">
+                <Input type="number" label="Mobile number" placeholder="0212345678" onChange={onChangePhoneNumber} value={phoneNumber} error={phoneNumberError} disabled={loading} />
             </div>
-            <Button className="loyalty-button mb-2 large" onClick={onJoinNow}>
+            <Button className="loyalty-button mb-2 large" onClick={onJoinNow} disabled={loading} loading={loading}>
                 Join Now
             </Button>
-            <Button className="loyalty-button mb-2 large" onClick={props.onBack}>
+            <Button className="loyalty-button large" onClick={props.onBack} disabled={loading}>
                 Back
             </Button>
-        </div>
+        </>
     );
 };

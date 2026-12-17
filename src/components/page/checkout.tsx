@@ -2085,7 +2085,9 @@ export const Checkout = () => {
         <>
             <PageWrapper>
                 <div className="checkout">
-                    {customerLoyaltyPoints !== null ? <LoyaltyHeader showRedeemButton={true} /> : <></>}
+                    {(customerLoyaltyPoints !== null || (!isPOS && restaurant.enableLoyalty && restaurant.loyalties?.items?.length > 0 && !register.disableKioskLoyaltyScreen)) && (
+                        <LoyaltyHeader showRedeemButton={true} />
+                    )}
                     <div className="order-wrapper">
                         <div
                             ref={(ref) => setProductsWrapperElement(ref)}

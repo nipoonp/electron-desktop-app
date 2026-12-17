@@ -305,6 +305,16 @@ export interface ICustomerInformation {
     }[];
 }
 
+export interface ILoyaltyHistoryEntry {
+    action: "EARN" | "REDEEM";
+    points: number;
+    createdAt: string;
+    loyaltyId: string | null;
+    orderId: string | null;
+}
+
+export type ICustomerLoyaltyProgress = Record<string, { points: number; qualifyingPoints?: number }>;
+
 export interface ICartItemQuantitiesById {
     [id: string]: ICartItemQuantitiesByIdValue;
 }

@@ -843,7 +843,9 @@ const Restaurant = () => {
             <PageWrapper>
                 <div className="restaurant-wrapper">
                     <div className="restaurant">
-                        {customerLoyaltyPoints !== null ? <LoyaltyHeader showRedeemButton={false} /> : <></>}
+                        {(customerLoyaltyPoints !== null || (!isPOS && restaurant.enableLoyalty && restaurant.loyalties?.items?.length > 0 && !register.disableKioskLoyaltyScreen)) && (
+                            <LoyaltyHeader showRedeemButton={false} />
+                        )}
                         <div className="restaurant-container">
                             <div className="categories-wrapper">
                                 {restaurant.logo && <RestaurantLogo image={restaurant.logo} />}

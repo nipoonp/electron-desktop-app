@@ -1,7 +1,10 @@
 import { useState, useEffect, createContext, useContext } from "react";
+import { useLazyQuery } from "@apollo/client";
 
 import { useUser } from "./user-context";
 import {
+    GET_LOYALTY_REWARD_PROMOTIONS,
+    ILoyaltyRewardPromotion,
     IGET_RESTAURANT,
     IGET_RESTAURANT_CATEGORY,
     IGET_RESTAURANT_MODIFIER,
@@ -29,6 +32,12 @@ interface IMENU_MODIFIERS {
     [index: string]: IGET_RESTAURANT_MODIFIER;
 }
 
+const initialLoyaltyRewards = {
+    loyaltyRewardPromotions: {} as Record<string, ILoyaltyRewardPromotion>,
+    loyaltyRewardPromotionsLoading: false,
+    loyaltyRewardPromotionsError: false,
+};
+
 type ContextProps = {
     selectRestaurant: (id: string | null) => void;
     userRestaurants: IGET_USER_RESTAURANT[] | null;
@@ -42,7 +51,7 @@ type ContextProps = {
     menuModifiers: IMENU_MODIFIERS;
     isLoading: boolean;
     isError: boolean;
-};
+} & typeof initialLoyaltyRewards;
 
 const RestaurantContext = createContext<ContextProps>({
     selectRestaurant: (id: string | null) => {},
@@ -55,6 +64,7 @@ const RestaurantContext = createContext<ContextProps>({
     menuProducts: {},
     menuModifierGroups: {},
     menuModifiers: {},
+    ...initialLoyaltyRewards,
     isLoading: true,
     isError: false,
 });
@@ -71,10 +81,57 @@ const C = (props: {
     const [menuProducts, setMenuProducts] = useState<IMENU_PRODUCTS>({});
     const [menuModifierGroups, setMenuModifierGroups] = useState<IMENU_MODIFIER_GROUPS>({});
     const [menuModifiers, setMenuModifiers] = useState<IMENU_MODIFIERS>({});
+    const [loyaltyRewards, setLoyaltyRewards] = useState(initialLoyaltyRewards);
+    const [fetchLoyaltyRewardPromotions] = useLazyQuery(GET_LOYALTY_REWARD_PROMOTIONS, { fetchPolicy: "network-only" });
     const [restaurantLoading, setRestaurantLoading] = useState<boolean>(false);
     const [restaurantError, setRestaurantError] = useState<boolean>(false);
     const { data: getRestaurantData, error: getRestaurantError, loading: getRestaurantLoading } = useGetRestaurantQuery(props.restaurantId);
     const restaurantProductImages = {};
+    const rewardProgrammes = restaurant?.id === props.restaurantId && restaurant.enableLoyalty ? restaurant.loyalties?.items ?? [] : [];
+    const rewardPromotionIds = JSON.stringify(
+        Array.from(new Set(rewardProgrammes.flatMap((loyalty) => (loyalty.rewards || []).map((reward) => reward?.promotionId).filter(Boolean)))).sort(),
+    );
+
+    useEffect(() => {
+        const ids: string[] = JSON.parse(rewardPromotionIds);
+        if (ids.length === 0) {
+            setLoyaltyRewards(initialLoyaltyRewards);
+            return;
+        }
+
+        let active = true;
+        setLoyaltyRewards({ ...initialLoyaltyRewards, loyaltyRewardPromotionsLoading: true });
+        const filter = { or: ids.map((id) => ({ id: { eq: id } })) };
+
+        const loadRewards = async () => {
+            const promotions: Record<string, ILoyaltyRewardPromotion> = {};
+            let nextToken: string | null = null;
+            try {
+                do {
+                    const { data, error } = await fetchLoyaltyRewardPromotions({
+                        variables: { restaurantId: props.restaurantId, filter, nextToken },
+                    });
+                    if (error) throw error;
+                    const page = data?.getRestaurant?.promotions;
+                    (page?.items || []).forEach((promotion: ILoyaltyRewardPromotion) => {
+                        if (promotion) promotions[promotion.id] = promotion;
+                    });
+                    nextToken = page?.nextToken ?? null;
+                } while (active && nextToken);
+                if (active) setLoyaltyRewards({ ...initialLoyaltyRewards, loyaltyRewardPromotions: promotions });
+            } catch (error) {
+                if (active) {
+                    console.error("Error fetching loyalty rewards:", error);
+                    setLoyaltyRewards({ ...initialLoyaltyRewards, loyaltyRewardPromotionsError: true });
+                }
+            }
+        };
+
+        loadRewards();
+        return () => {
+            active = false;
+        };
+    }, [props.restaurantId, rewardPromotionIds, fetchLoyaltyRewardPromotions]);
 
     useEffect(() => {
         setRestaurant(getRestaurantData);
@@ -153,6 +210,7 @@ const C = (props: {
                 menuProducts: menuProducts,
                 menuModifierGroups: menuModifierGroups,
                 menuModifiers: menuModifiers,
+                ...loyaltyRewards,
                 isLoading: restaurantLoading,
                 isError: restaurantError,
             }}
@@ -236,6 +294,7 @@ const RestaurantProvider = (props: { children: React.ReactNode }) => {
                     menuProducts: {},
                     menuModifierGroups: {},
                     menuModifiers: {},
+                    ...initialLoyaltyRewards,
                     isLoading: false,
                     isError: false,
                 }}
