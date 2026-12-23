@@ -2,6 +2,7 @@ import axios from "axios";
 import { format } from "date-fns";
 import { useEffect, createContext, useContext } from "react";
 import { IGET_RESTAURANT_ORDER_FRAGMENT } from "../graphql/customFragments";
+import { EOrderStatus } from "../graphql/customQueries";
 import { useGetRestaurantOnlineOrdersByBeginWithPlacedAtLazyQuery } from "../hooks/useGetRestaurantOnlineOrdersByBeginWithPlacedAtLazyQuery";
 import { useGetRestaurantOrdersByBetweenPlacedAtLazyQuery } from "../hooks/useGetRestaurantOrdersByBetweenPlacedAtLazyQuery";
 import { IPrintReceiptDataOutput, IOrderReceipt, IPrintSalesDataInput, IOrderLabel, IPrintReceiptDataInput } from "../model/model";
@@ -37,7 +38,7 @@ const ReceiptPrinterContext = createContext<ContextProps>({
 
 const ReceiptPrinterProvider = (props: { children: React.ReactNode }) => {
     const { restaurant, restaurantBase64Logo } = useRestaurant();
-    const { register } = useRegister();
+    const { register, isPOS } = useRegister();
     const { logError } = useErrorLogging();
     const { checkParentView, sendParentAsync } = useElectron();
 
@@ -208,6 +209,9 @@ const ReceiptPrinterProvider = (props: { children: React.ReactNode }) => {
     const printReceipt = async (order: IOrderReceipt, isRetry?: boolean) => {
         if (checkParentView()) {
             try {
+                if (isPOS && order.status === EOrderStatus.PARKED) {
+                    order = { ...order, displayPaymentRequiredMessage: false };
+                }
                 const result: IPrintReceiptDataOutput = await sendParentAsync("RECEIPT_PRINTER_DATA", order);
 
                 console.log("result", result);
