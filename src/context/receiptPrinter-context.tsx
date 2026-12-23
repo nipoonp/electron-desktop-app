@@ -4,7 +4,7 @@ import { format } from "date-fns";
 import { useEffect, createContext, useContext } from "react";
 import { IGET_RESTAURANT_ORDER_FRAGMENT } from "../graphql/customFragments";
 import { UPDATE_ORDER_PRINTED_QUANTITIES } from "../graphql/customMutations";
-import { GET_ORDER } from "../graphql/customQueries";
+import { EOrderStatus, GET_ORDER } from "../graphql/customQueries";
 import { useGetRestaurantOnlineOrdersByBeginWithPlacedAtLazyQuery } from "../hooks/useGetRestaurantOnlineOrdersByBeginWithPlacedAtLazyQuery";
 import {
     IPrintReceiptDataOutput,
@@ -63,7 +63,7 @@ const ReceiptPrinterContext = createContext<ContextProps>({
 
 const ReceiptPrinterProvider = (props: { children: React.ReactNode }) => {
     const { restaurant, restaurantBase64Logo } = useRestaurant();
-    const { register, setIsShownNewOnlineOrderReceivedModal, setNewOnlineOrderInfo } = useRegister();
+    const { register, isPOS, setIsShownNewOnlineOrderReceivedModal, setNewOnlineOrderInfo } = useRegister();
     const { logError } = useErrorLogging();
     const { checkParentView, sendParentAsync } = useElectron();
     const [getOrder] = useLazyQuery(GET_ORDER, { fetchPolicy: "network-only" });
@@ -305,6 +305,9 @@ const ReceiptPrinterProvider = (props: { children: React.ReactNode }) => {
     const printReceipt = async (order: IOrderReceipt, isRetry?: boolean) => {
         if (checkParentView()) {
             try {
+                if (isPOS && order.status === EOrderStatus.PARKED) {
+                    order = { ...order, displayPaymentRequiredMessage: false };
+                }
                 const result: IPrintReceiptDataOutput = await sendParentAsync("RECEIPT_PRINTER_DATA", order);
 
                 console.log("result", result);

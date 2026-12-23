@@ -164,6 +164,14 @@ const printDeliveryDetails = (printer, order: IOrderReceipt, options: { includeF
     printer.drawLine();
 };
 
+const printOrderFooter = (printer: ThermalPrinter) => {
+    printer.newLine();
+    printer.setTextNormal();
+    printer.alignCenter();
+    printer.setTypeFontB();
+    printer.println("Powered by Tabin (tabin.co.nz)");
+};
+
 export const printCustomerReceipt = async (order: IOrderReceipt, receiptIndex?: number, receiptTotalNumber?: number): Promise<IPrintReceiptOutput> => {
     const printer = createReceiptPrinter(order);
 
@@ -606,10 +614,8 @@ export const printCustomerReceipt = async (order: IOrderReceipt, receiptIndex?: 
         printer.println(order.receiptFooterText);
         printer.setTextNormal();
         printer.bold(false);
-    } else {
-        printer.setTypeFontB();
-        printer.println("Order Placed on Tabin Kiosk (tabin.co.nz)");
     }
+    printOrderFooter(printer);
 
     if (order.skipReceiptCutCommand) {
     } else {
@@ -698,6 +704,21 @@ export const printKitchenReceipt = async (order: IOrderReceipt, receiptIndex?: n
         printer.setTextNormal();
     }
 
+    if (order.customerInformation) {
+        const { firstName, email, phoneNumber } = order.customerInformation;
+        const details = [firstName, email, phoneNumber].filter(Boolean).join(" ");
+        if (details) printer.println(`Customer: ${details}`);
+
+        if (order.customerInformation.signatureBase64) {
+            const signatureImageRemoveTag = order.customerInformation.signatureBase64.split(",")[1];
+            const signatureImage = Buffer.from(signatureImageRemoveTag, "base64");
+
+            printer.newLine();
+            await printer.printImageBuffer(signatureImage);
+            printer.newLine();
+        }
+    }
+
     if (order.status === EOrderStatus.PARKED && order.notes) {
         printer.newLine();
         printer.bold(true);
@@ -707,33 +728,46 @@ export const printKitchenReceipt = async (order: IOrderReceipt, receiptIndex?: n
         printer.bold(false);
     }
 
-    if (!order.hideOrderType) {
+    const dineIn = order.type === EOrderType.DINEIN;
+    const table = order.table?.trim();
+    const buzzer = order.buzzer?.trim();
+
+    if (dineIn && table) {
+        printer.newLine();
+        printer.setTextDoubleHeight();
+        printer.bold(true);
+        printer.print(order.hideOrderType ? "Table: " : "DINEIN (Tbl: ");
+        printer.setTextSize(1, 1);
+        printer.println(order.hideOrderType ? table : `${table})`);
+        printer.setTextNormal();
+        printer.bold(false);
+    } else if (!order.hideOrderType) {
         printer.newLine();
         printer.bold(true);
         printer.setTextSize(1, 1);
-        printer.println(`${order.type}${order.table ? ` (Table: ${order.table})` : ""}`);
+        printer.println(table ? `${order.type} (Tbl: ${table})` : order.type);
         printer.setTextNormal();
         printer.bold(false);
     }
 
-    if (order.buzzer !== null) {
+    if (buzzer) {
         printer.newLine();
         printer.bold(true);
         printer.setTextSize(1, 1);
-        printer.println(`Buzzer: ${order.buzzer}`);
-        printer.setTextNormal();
-        printer.bold(false);
-
-        printer.newLine();
-        printer.println(`Order: ${order.number}`);
-    } else {
-        printer.newLine();
-        printer.bold(true);
-        printer.setTextSize(1, 1);
-        printer.println(`Order: ${order.number}`);
+        printer.println(`Buzzer: ${buzzer}`);
         printer.setTextNormal();
         printer.bold(false);
     }
+
+    printer.newLine();
+    const showSmallOrderNumber = dineIn ? Boolean(table) : Boolean(buzzer);
+    if (!showSmallOrderNumber) {
+        printer.bold(true);
+        printer.setTextSize(1, 1);
+    }
+    printer.println(`Order: ${order.number}`);
+    printer.setTextNormal();
+    printer.bold(false);
 
     if (receiptTotalNumber && receiptTotalNumber > 1) {
         printer.newLine();
@@ -751,27 +785,6 @@ export const printKitchenReceipt = async (order: IOrderReceipt, receiptIndex?: n
     }
 
     printDeliveryDetails(printer, order, { includeFee: false, includeTrackingQr: true });
-
-    if (order.customerInformation) {
-        printer.newLine();
-        printer.drawLine();
-        printer.newLine();
-        printer.bold(true);
-        printer.setTextSize(1, 1);
-        if (order.customerInformation.firstName) printer.println(order.customerInformation.firstName);
-        if (order.customerInformation.email) printer.println(order.customerInformation.email);
-        if (order.customerInformation.phoneNumber) printer.println(order.customerInformation.phoneNumber);
-        printer.setTextNormal();
-        printer.bold(false);
-
-        if (order.customerInformation.signatureBase64) {
-            const signatureImageRemoveTag = order.customerInformation.signatureBase64.split(",")[1];
-            const signatureImage = Buffer.from(signatureImageRemoveTag, "base64");
-
-            await printer.printImageBuffer(signatureImage);
-            printer.newLine();
-        }
-    }
 
     printer.newLine();
     printer.alignLeft();
@@ -952,10 +965,7 @@ export const printKitchenReceipt = async (order: IOrderReceipt, receiptIndex?: n
         printer.alignLeft();
     }
 
-    printer.newLine();
-    printer.alignCenter();
-    printer.setTypeFontB();
-    printer.println("Order Placed on Tabin Kiosk (tabin.co.nz)");
+    printOrderFooter(printer);
 
     if (order.skipReceiptCutCommand) {
     } else {
@@ -1045,7 +1055,9 @@ export const printKitchenReceiptSmall = async (order: IOrderReceipt, receiptInde
     }
 
     if (order.customerInformation) {
-        printer.println(`Customer: ${order.customerInformation.firstName} ${order.customerInformation.email} ${order.customerInformation.phoneNumber}`);
+        const { firstName, email, phoneNumber } = order.customerInformation;
+        const details = [firstName, email, phoneNumber].filter(Boolean).join(" ");
+        if (details) printer.println(`Customer: ${details}`);
 
         if (order.customerInformation.signatureBase64) {
             const signatureImageRemoveTag = order.customerInformation.signatureBase64.split(",")[1];
@@ -1066,33 +1078,46 @@ export const printKitchenReceiptSmall = async (order: IOrderReceipt, receiptInde
         printer.bold(false);
     }
 
-    if (!order.hideOrderType) {
+    const dineIn = order.type === EOrderType.DINEIN;
+    const table = order.table?.trim();
+    const buzzer = order.buzzer?.trim();
+
+    if (dineIn && table) {
+        printer.newLine();
+        printer.setTextDoubleHeight();
+        printer.bold(true);
+        printer.print(order.hideOrderType ? "Table: " : "DINEIN (Tbl: ");
+        printer.setTextSize(1, 1);
+        printer.println(order.hideOrderType ? table : `${table})`);
+        printer.setTextNormal();
+        printer.bold(false);
+    } else if (!order.hideOrderType) {
         printer.newLine();
         printer.bold(true);
         printer.setTextSize(1, 1);
-        printer.println(`${order.type}${order.table ? ` (Table: ${order.table})` : ""}`);
+        printer.println(table ? `${order.type} (Tbl: ${table})` : order.type);
         printer.setTextNormal();
         printer.bold(false);
     }
 
-    if (order.buzzer !== null) {
+    if (buzzer) {
         printer.newLine();
         printer.bold(true);
         printer.setTextSize(1, 1);
-        printer.println(`Buzzer: ${order.buzzer}`);
-        printer.setTextNormal();
-        printer.bold(false);
-
-        printer.newLine();
-        printer.println(`Order: ${order.number}`);
-    } else {
-        printer.newLine();
-        printer.bold(true);
-        printer.setTextSize(1, 1);
-        printer.println(`Order: ${order.number}`);
+        printer.println(`Buzzer: ${buzzer}`);
         printer.setTextNormal();
         printer.bold(false);
     }
+
+    printer.newLine();
+    const showSmallOrderNumber = dineIn ? Boolean(table) : Boolean(buzzer);
+    if (!showSmallOrderNumber) {
+        printer.bold(true);
+        printer.setTextSize(1, 1);
+    }
+    printer.println(`Order: ${order.number}`);
+    printer.setTextNormal();
+    printer.bold(false);
 
     if (receiptTotalNumber && receiptTotalNumber > 1) {
         printer.newLine();
@@ -1108,27 +1133,6 @@ export const printKitchenReceiptSmall = async (order: IOrderReceipt, receiptInde
     }
 
     printDeliveryDetails(printer, order, { includeFee: false, includeTrackingQr: true });
-
-    if (order.customerInformation) {
-        printer.newLine();
-        printer.drawLine();
-        printer.newLine();
-        printer.bold(true);
-        printer.setTextSize(1, 1);
-        if (order.customerInformation.firstName) printer.println(order.customerInformation.firstName);
-        if (order.customerInformation.email) printer.println(order.customerInformation.email);
-        if (order.customerInformation.phoneNumber) printer.println(order.customerInformation.phoneNumber);
-        printer.setTextNormal();
-        printer.bold(false);
-
-        if (order.customerInformation.signatureBase64) {
-            const signatureImageRemoveTag = order.customerInformation.signatureBase64.split(",")[1];
-            const signatureImage = Buffer.from(signatureImageRemoveTag, "base64");
-
-            await printer.printImageBuffer(signatureImage);
-            printer.newLine();
-        }
-    }
 
     printer.newLine();
     printer.alignLeft();
@@ -1307,21 +1311,7 @@ export const printKitchenReceiptSmall = async (order: IOrderReceipt, receiptInde
         printer.alignLeft();
     }
 
-    if (order.displayPaymentRequiredMessage) {
-        printer.newLine();
-        printer.alignCenter();
-        printer.setTextSize(1, 1);
-        printer.bold(true);
-        printer.println(`Total: $${convertCentsToDollars(order.subTotal)}`);
-        printer.bold(false);
-        printer.setTextNormal();
-        printer.alignLeft();
-    }
-
-    printer.newLine();
-    printer.alignCenter();
-    printer.setTypeFontB();
-    printer.println("Order Placed on Tabin Kiosk (tabin.co.nz)");
+    printOrderFooter(printer);
 
     if (order.skipReceiptCutCommand) {
     } else {
@@ -1411,7 +1401,9 @@ export const printKitchenReceiptLarge = async (order: IOrderReceipt, receiptInde
     }
 
     if (order.customerInformation) {
-        printer.println(`Customer: ${order.customerInformation.firstName} ${order.customerInformation.email} ${order.customerInformation.phoneNumber}`);
+        const { firstName, email, phoneNumber } = order.customerInformation;
+        const details = [firstName, email, phoneNumber].filter(Boolean).join(" ");
+        if (details) printer.println(`Customer: ${details}`);
 
         if (order.customerInformation.signatureBase64) {
             const signatureImageRemoveTag = order.customerInformation.signatureBase64.split(",")[1];
@@ -1432,33 +1424,46 @@ export const printKitchenReceiptLarge = async (order: IOrderReceipt, receiptInde
         printer.bold(false);
     }
 
-    if (!order.hideOrderType) {
+    const dineIn = order.type === EOrderType.DINEIN;
+    const table = order.table?.trim();
+    const buzzer = order.buzzer?.trim();
+
+    if (dineIn && table) {
+        printer.newLine();
+        printer.setTextDoubleHeight();
+        printer.bold(true);
+        printer.print(order.hideOrderType ? "Table: " : "DINEIN (Tbl: ");
+        printer.setTextSize(1, 1);
+        printer.println(order.hideOrderType ? table : `${table})`);
+        printer.setTextNormal();
+        printer.bold(false);
+    } else if (!order.hideOrderType) {
         printer.newLine();
         printer.bold(true);
         printer.setTextSize(1, 1);
-        printer.println(`${order.type}${order.table ? ` (Table: ${order.table})` : ""}`);
+        printer.println(table ? `${order.type} (Tbl: ${table})` : order.type);
         printer.setTextNormal();
         printer.bold(false);
     }
 
-    if (order.buzzer !== null) {
+    if (buzzer) {
         printer.newLine();
         printer.bold(true);
         printer.setTextSize(1, 1);
-        printer.println(`Buzzer: ${order.buzzer}`);
-        printer.setTextNormal();
-        printer.bold(false);
-
-        printer.newLine();
-        printer.println(`Order: ${order.number}`);
-    } else {
-        printer.newLine();
-        printer.bold(true);
-        printer.setTextSize(1, 1);
-        printer.println(`Order: ${order.number}`);
+        printer.println(`Buzzer: ${buzzer}`);
         printer.setTextNormal();
         printer.bold(false);
     }
+
+    printer.newLine();
+    const showSmallOrderNumber = dineIn ? Boolean(table) : Boolean(buzzer);
+    if (!showSmallOrderNumber) {
+        printer.bold(true);
+        printer.setTextSize(1, 1);
+    }
+    printer.println(`Order: ${order.number}`);
+    printer.setTextNormal();
+    printer.bold(false);
 
     if (receiptTotalNumber && receiptTotalNumber > 1) {
         printer.newLine();
@@ -1476,27 +1481,6 @@ export const printKitchenReceiptLarge = async (order: IOrderReceipt, receiptInde
     }
 
     printDeliveryDetails(printer, order, { includeFee: false, includeTrackingQr: true });
-
-    if (order.customerInformation) {
-        printer.newLine();
-        printer.drawLine();
-        printer.newLine();
-        printer.bold(true);
-        printer.setTextSize(1, 1);
-        if (order.customerInformation.firstName) printer.println(order.customerInformation.firstName);
-        if (order.customerInformation.email) printer.println(order.customerInformation.email);
-        if (order.customerInformation.phoneNumber) printer.println(order.customerInformation.phoneNumber);
-        printer.setTextNormal();
-        printer.bold(false);
-
-        if (order.customerInformation.signatureBase64) {
-            const signatureImageRemoveTag = order.customerInformation.signatureBase64.split(",")[1];
-            const signatureImage = Buffer.from(signatureImageRemoveTag, "base64");
-
-            await printer.printImageBuffer(signatureImage);
-            printer.newLine();
-        }
-    }
 
     printer.newLine();
     printer.alignLeft();
@@ -1693,10 +1677,7 @@ export const printKitchenReceiptLarge = async (order: IOrderReceipt, receiptInde
         printer.alignLeft();
     }
 
-    printer.newLine();
-    printer.alignCenter();
-    printer.setTypeFontB();
-    printer.println("Order Placed on Tabin Kiosk (tabin.co.nz)");
+    printOrderFooter(printer);
 
     if (order.skipReceiptCutCommand) {
     } else {
